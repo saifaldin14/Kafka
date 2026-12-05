@@ -34,10 +34,10 @@ P0 · M1 · Task · deps: REC-0003 · labels: decoder · ref: clients/src/main/j
 Done when: message equals Kafka's "Record batch is corrupt (the size … is smaller than the minimum allowed overhead 61)"; boundary tests at 60 and 61.
 PR: https://github.com/saifaldin14/Kafka/pull/67
 
-### [In Progress] REC-0006 Attribute bits 0–2: compression codec id (0 none, 1 gzip, 2 snappy, 3 lz4, 4 zstd); ids 5–7 are `UnknownCompressionCodec`; bits 7–15 ignored and preserved
+### [Done] REC-0006 Attribute bits 0–2: compression codec id (0 none, 1 gzip, 2 snappy, 3 lz4, 4 zstd); ids 5–7 are `UnknownCompressionCodec`; bits 7–15 ignored and preserved
 P0 · M1 · Task · deps: REC-0002, TYPE-F12 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java COMPRESSION_CODEC_MASK; clients/src/main/java/org/apache/kafka/common/record/internal/CompressionType.java forId @4.4.0
 Done when: each id maps to TYPE-F12 `CompressionType`; unknown ids return the typed error with the Kafka error code traced from the 4.4.0 Produce path (REC-0158 confirms it against a live broker); the raw attributes keep all 16 bits, whatever the codec.
-Owner: @saifaldin14
+PR: https://github.com/saifaldin14/Kafka/pull/68
 Notes: The live Produce differential needs TEST-F09 (M2), so it moved to REC-0158. What a rewrite does with bits 7–15 belongs to REC-0040, which owns rewrites: Kafka's `setMaxTimestamp` rebuilds the attributes from bits 0–6, so a changed timestamp clears them, and the other rewrites keep them.
 
 ### [To Do] REC-0007 Attribute bit 3: timestamp type (CreateTime or LogAppendTime); for LogAppendTime batches every record's timestamp is the batch max timestamp
