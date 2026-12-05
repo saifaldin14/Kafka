@@ -111,18 +111,39 @@ fuzz_target!(|input: &[u8]| {
         (attributes >> 6 & 1 == 1).then_some(base_timestamp)
     );
     assert_eq!(batch.max_timestamp_ms(), cursor.get_i64());
+    let producer_id = cursor.get_i64();
     assert_eq!(
         batch.producer_id(),
-        ProducerId::from_wire_nullable(cursor.get_i64()).map_err(Into::into)
+        ProducerId::from_wire_nullable(producer_id).map_err(Into::into)
     );
+    assert_eq!(batch.has_producer_id(), producer_id >= 0);
     assert_eq!(
         batch.producer_epoch(),
         ProducerEpoch::from_wire_nullable(cursor.get_i16()).map_err(Into::into)
     );
+    let base_sequence = cursor.get_i32();
     assert_eq!(
         batch.base_sequence(),
-        Sequence::from_wire_nullable(cursor.get_i32()).map_err(Into::into)
+        Sequence::from_wire_nullable(base_sequence).map_err(Into::into)
     );
+    // Kafka's incrementSequence, exact in i64 then wrapped once to a Java int.
+    let (s, i, max) = (
+        i64::from(base_sequence),
+        i64::from(delta),
+        i64::from(i32::MAX),
+    );
+    let java_int = |exact: i64| exact as i32;
+    let kafka_last = if base_sequence > java_int(max - i) {
+        java_int(i - (max - s) - 1)
+    } else {
+        java_int(s + i)
+    };
+    let expected_last = match base_sequence {
+        -1 => Some(None),
+        base if base < 0 => None,
+        _ => Sequence::try_from(kafka_last).ok().map(Some),
+    };
+    assert_eq!(batch.last_sequence().ok(), expected_last);
     assert_eq!(
         batch.record_count().ok(),
         u32::try_from(cursor.get_i32()).ok()
