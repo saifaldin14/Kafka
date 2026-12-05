@@ -1,4 +1,4 @@
-//! Kafka record batches: a zero-copy view of the fixed header in the magic 2 layout.
+//! Kafka record batches: zero-copy stream framing and a fixed header view in the magic 2 layout.
 //!
 //! Layer: 0. The codec does no I/O. It uses `alluvium-types` for field values and
 //! `alluvium-protocol` for Kafka error codes ([ADR-0022](../../../docs/adr/0022-records-reuses-protocol-codecs.md)).
@@ -10,6 +10,8 @@
 
 mod batch;
 mod error;
+mod framing;
 
 pub use batch::{LOG_OVERHEAD, RECORD_BATCH_OVERHEAD, RecordBatch};
 pub use error::RecordError;
+pub use framing::{BatchFrame, BatchFrames};

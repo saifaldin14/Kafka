@@ -51,6 +51,7 @@ dependencies = [
  "alluvium-protocol",
  "alluvium-types",
  "bytes",
+ "proptest",
  "thiserror",
 ]
 
