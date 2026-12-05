@@ -55,6 +55,11 @@ pub(crate) const SAME_LAYER_ALLOWED: &[AllowedEdge] = &[
         to: "alluvium-protocol",
         adr: "0022",
     },
+    AllowedEdge {
+        from: "alluvium-records",
+        to: "alluvium-types",
+        adr: "0022",
+    },
 ];
 
 /// Crates that layers 0-2 must never reach, with the reason each is banned.

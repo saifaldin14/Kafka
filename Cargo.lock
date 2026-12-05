@@ -45,6 +45,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "alluvium-records"
+version = "0.0.0"
+dependencies = [
+ "alluvium-protocol",
+ "alluvium-types",
+ "bytes",
+ "thiserror",
+]
+
+[[package]]
 name = "alluvium-types"
 version = "0.0.0"
 dependencies = [
