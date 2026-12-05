@@ -40,8 +40,11 @@ fuzz_target!(|input: &[u8]| {
             ) => {
                 assert_eq!((actual, offset), (magic, base_offset));
             }
-            (2, Ok(batch)) => assert_eq!(batch.as_bytes().len(), size),
-            (2, Err(RecordError::ShortHeader { size: actual })) => {
+            (2, Ok(batch)) => {
+                assert!(size >= RECORD_BATCH_OVERHEAD);
+                assert_eq!(batch.as_bytes().len(), size);
+            }
+            (2, Err(RecordError::BatchTooSmall { size: actual })) => {
                 assert_eq!(size, actual);
                 assert!(size < RECORD_BATCH_OVERHEAD);
             }

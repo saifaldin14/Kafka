@@ -32,6 +32,8 @@ For a complete frame, `BatchFrame::into_v2` rejects v0/v1 as `UnsupportedMagic` 
 
 ## Debugging
 
+Start by comparing the signed length field with the **available** bytes: the total frame size is 12 plus the length field. A complete v2 frame declaring 48 has 60 bytes and fails `into_v2` with `BatchTooSmall` (`CORRUPT_MESSAGE`). If it declares 49 but only 60 bytes arrived, the framer returns those bytes as a partial tail instead. All 61 bytes pass the size check, regardless of whether the CRC or records are valid.
+
 Check what slice the caller supplied and whether its first byte is the batch base offset. The layout view neither locates the header nor validates magic, length, CRC or records. A successful field read is not evidence of a valid batch.
 
 For several batches, use `BatchFrames::new(bytes, max_record_size)` and iterate by reference to retain access to `partial_tail()` after exhaustion. The maximum applies to the declared record size, not to the size plus the log prefix. With 12 bytes present a bad size already fails; with 17 present a bad magic already fails, even if the remaining body hasn't arrived. The [framing tests](../../crates/alluvium-records/tests/framing.rs) pin that order and the exact recovered slices.

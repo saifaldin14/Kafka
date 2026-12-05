@@ -106,6 +106,30 @@ fn v2_dispatch_keeps_the_original_bytes() -> Result<(), RecordError> {
     Ok(())
 }
 
+#[test]
+fn v2_minimum_uses_the_complete_frame_not_the_available_buffer() -> Result<(), RecordError> {
+    let mut short = prefix(48, 2);
+    short.resize(60, 0);
+    let mut minimum = prefix(49, 2);
+    minimum.resize(61, 0);
+    let partial = minimum.clone().freeze().slice(..60);
+
+    // The first frame is corrupt even though the buffer also contains the next frame.
+    short.extend_from_slice(&minimum);
+    short.extend_from_slice(&partial);
+    let mut frames = BatchFrames::new(short.freeze(), 49);
+    let error = frames.next().unwrap()?.into_v2().unwrap_err();
+    assert_eq!(error.error_code(), ErrorCode::CorruptMessage);
+    assert_eq!(
+        error.to_string(),
+        "Record batch is corrupt (the size 60 is smaller than the minimum allowed overhead 61)"
+    );
+    assert_eq!(frames.next().unwrap()?.into_v2()?.as_bytes().len(), 61);
+    assert!(frames.next().is_none());
+    assert_eq!(frames.partial_tail(), Some(&partial));
+    Ok(())
+}
+
 proptest! {
     #[test]
     fn splits_complete_frames_and_preserves_the_exact_tail(

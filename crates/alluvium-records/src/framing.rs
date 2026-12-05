@@ -27,8 +27,8 @@ impl BatchFrame {
     /// Legacy frames are identified using only the common prefix. No CRC or records are read.
     ///
     /// # Errors
-    /// [`RecordError::UnsupportedMagic`] for v0/v1, or [`RecordError::ShortHeader`]
-    /// if the v2 fields do not fit.
+    /// [`RecordError::UnsupportedMagic`] for v0/v1, or [`RecordError::BatchTooSmall`]
+    /// if the complete v2 frame is shorter than the fixed header.
     // Parity: clients/src/main/java/org/apache/kafka/common/requests/ProduceRequest.java@4.4.0 ProduceRequest.validateRecords (KIP-724)
     pub fn into_v2(self) -> Result<RecordBatch, RecordError> {
         let magic = self
@@ -44,7 +44,7 @@ impl BatchFrame {
                 base_offset: self.0.as_ref().get_i64(),
             });
         }
-        RecordBatch::view_header(self.0)
+        RecordBatch::with_header(self.0).map_err(|size| RecordError::BatchTooSmall { size })
     }
 }
 
