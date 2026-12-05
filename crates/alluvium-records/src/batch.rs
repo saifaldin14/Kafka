@@ -237,6 +237,30 @@ impl RecordBatch {
         ))?)
     }
 
+    /// Whether the batch carries a producer id: true exactly when the raw field is ≥ 0,
+    /// so a malformed negative id is `false` here and an error from
+    /// [`RecordBatch::producer_id`].
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/AbstractRecordBatch.java@4.4.0 AbstractRecordBatch.hasProducerId
+    pub fn has_producer_id(&self) -> bool {
+        i64::from_be_bytes(self.field::<PRODUCER_ID, 8>()) >= 0
+    }
+
+    /// The sequence of the batch's last record, `None` without a base sequence. Computed
+    /// with [`increment_sequence`] from the last offset delta, as Kafka does.
+    ///
+    /// # Errors
+    /// [`RecordError::Identifier`] for an invalid base sequence, or when a negative last
+    /// offset delta, which only malformed input has, makes Kafka's formula negative
+    /// (at most -2, so never Kafka's `NO_SEQUENCE`).
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.lastSequence
+    pub fn last_sequence(&self) -> Result<Option<Sequence>, RecordError> {
+        let Some(base) = self.base_sequence()? else {
+            return Ok(None);
+        };
+        let last = increment_sequence(base.get(), self.last_offset_delta());
+        Ok(Some(Sequence::try_from(last)?))
+    }
+
     /// The number of records the header declares. It doesn't iterate the records, so it
     /// says nothing about whether that many are present.
     ///
@@ -249,6 +273,21 @@ impl RecordBatch {
             count,
             magic: self.magic(),
         })
+    }
+}
+
+/// `sequence + increment` with Kafka's wraparound from `i32::MAX` to 0, as Kafka computes
+/// it with Java `int` arithmetic, for any inputs. For a non-negative sequence and
+/// increment it equals [`Sequence::wrapping_add`]; a negative increment, which only
+/// malformed input supplies, gives what Kafka gives, possibly a negative number.
+// Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.incrementSequence
+pub fn increment_sequence(sequence: i32, increment: i32) -> i32 {
+    if sequence > i32::MAX.wrapping_sub(increment) {
+        increment
+            .wrapping_sub(i32::MAX.wrapping_sub(sequence))
+            .wrapping_sub(1)
+    } else {
+        sequence.wrapping_add(increment)
     }
 }
 

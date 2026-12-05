@@ -30,6 +30,8 @@ For a complete frame, `BatchFrame::into_v2` rejects v0/v1 as `UnsupportedMagic` 
 
 `last_offset()` and `next_offset()` add the signed last-offset delta (and one) to the base offset with checked arithmetic. Kafka adds them as Java `long`s, which wrap. Here a result outside `[0, i64::MAX]` is `OffsetOverflow`, so no wrapped offset reaches a caller. It maps to `INVALID_RECORD`, which is what Kafka's nearest check, the offset-range rule in [LogValidator.validateBatch](https://github.com/apache/kafka/blob/4.4.0/storage/src/main/java/org/apache/kafka/storage/internals/log/LogValidator.java), throws. `record_count()` rejects a negative count with Kafka's `Found invalid record count … in magic v… batch` (`INVALID_RECORD`), the check Kafka's `RecordIterator` makes. It doesn't iterate, so a valid count says nothing about how many records are present.
 
+`has_producer_id()` is true exactly when the raw producer id is ≥ 0, as Kafka's is, even where `producer_id()` would reject a malformed negative id. `last_sequence()` applies `increment_sequence`, a port of Kafka's `incrementSequence` over Java `int` arithmetic, to the base sequence and the last offset delta; it is `None` without a base sequence. For valid inputs it wraps from `i32::MAX` to 0 like `Sequence::wrapping_add`. A negative delta, which only malformed input has, can make Kafka's formula negative (never -1); Kafka returns that raw, and here it is an `Identifier` error.
+
 ## Tests
 
 `cargo test --locked -p alluvium-records` runs the [hand-built header and boundary tests](../../crates/alluvium-records/tests/header.rs). The [records fuzz target](../../fuzz/fuzz_targets/records_batch.rs) checks all header fields against a sequential cursor. Replay an input with `cargo xtask fuzz records_batch <input>`.
