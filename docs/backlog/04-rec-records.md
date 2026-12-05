@@ -24,9 +24,10 @@ P0 · M1 · Task · deps: REC-0002 · labels: decoder · ref: clients/src/main/j
 Done when: messages match ByteBufferLogInputStream; the partial tail is exposed (fetch responses may end mid-batch); property: concatenated valid batches iterate back exactly.
 PR: https://github.com/saifaldin14/Kafka/pull/65
 
-### [To Do] REC-0004 Magic handling: only v2 batches are parsed; v0 and v1 yield `UnsupportedMagic { magic, base_offset }`
+### [In Progress] REC-0004 Magic handling: only v2 batches are parsed; v0 and v1 yield `UnsupportedMagic { magic, base_offset }`
 P0 · M1 · Task · deps: REC-0003 · labels: decoder · ref: ADR-0007, KIP-724
 Done when: a v1 batch is rejected without reading past its header; the error is documented as the ADR-0007/KIP-724 boundary.
+Owner: @saifaldin14
 
 ### [To Do] REC-0005 Minimum batch size: a v2 batch smaller than 61 bytes is CorruptRecord
 P0 · M1 · Task · deps: REC-0003 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java ensureValid @4.4.0

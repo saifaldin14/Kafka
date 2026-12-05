@@ -4,13 +4,14 @@ use std::fmt;
 use std::iter::FusedIterator;
 use std::mem;
 
-use bytes::Bytes;
+use bytes::{Buf as _, Bytes};
 
 use crate::batch::{LENGTH, MAGIC};
-use crate::{LOG_OVERHEAD, RecordError};
+use crate::{LOG_OVERHEAD, RecordBatch, RecordError};
 
 // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/LegacyRecord.java@4.4.0 LegacyRecord.RECORD_OVERHEAD_V0
 pub(crate) const MIN_RECORD_SIZE: i32 = 14;
+const V2_MAGIC: i8 = 2;
 
 /// One complete batch in its original allocation. Only length and magic are checked.
 #[derive(Clone)]
@@ -20,6 +21,30 @@ impl BatchFrame {
     /// Includes the 12-byte offset/length prefix, and no bytes from another batch.
     pub fn as_bytes(&self) -> &Bytes {
         &self.0
+    }
+
+    /// Interpret a complete frame at the v2-only boundary ([ADR-0007](../../../docs/adr/0007-record-batches-stored-in-wire-format.md)).
+    /// Legacy frames are identified using only the common prefix. No CRC or records are read.
+    ///
+    /// # Errors
+    /// [`RecordError::UnsupportedMagic`] for v0/v1, or [`RecordError::ShortHeader`]
+    /// if the v2 fields do not fit.
+    // Parity: clients/src/main/java/org/apache/kafka/common/requests/ProduceRequest.java@4.4.0 ProduceRequest.validateRecords (KIP-724)
+    pub fn into_v2(self) -> Result<RecordBatch, RecordError> {
+        let magic = self
+            .0
+            .get(MAGIC)
+            .ok_or(RecordError::ShortHeader { size: self.0.len() })?
+            .cast_signed();
+        if magic != V2_MAGIC {
+            // These first eight bytes precede magic in every format, even if the
+            // offset itself is malformed. Preserve it as received for diagnostics.
+            return Err(RecordError::UnsupportedMagic {
+                magic,
+                base_offset: self.0.as_ref().get_i64(),
+            });
+        }
+        RecordBatch::view_header(self.0)
     }
 }
 
@@ -104,7 +129,7 @@ fn complete_size(bytes: &[u8], max: u32) -> Result<Option<usize>, RecordError> {
         return Ok(None);
     };
     let magic = magic.cast_signed();
-    if !(0..=2).contains(&magic) {
+    if !(0..=V2_MAGIC).contains(&magic) {
         return Err(RecordError::InvalidMagic { magic });
     }
     // A length that cannot fit in usize cannot be complete in this slice either.
