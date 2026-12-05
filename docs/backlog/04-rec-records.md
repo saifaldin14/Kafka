@@ -19,9 +19,10 @@ P0 · M1 · Task · deps: REC-0001 · labels: decoder · ref: clients/src/main/j
 Done when: accessors read big-endian fields on demand without copying and return TYPE newtypes (`Offset`, `LeaderEpoch`, `ProducerId`, `ProducerEpoch`, `Sequence`); unit tests on a hand-built header; module docs cite DefaultRecordBatch.
 PR: https://github.com/saifaldin14/Kafka/pull/64
 
-### [To Do] REC-0003 Batch framing over a records buffer: size < 14 or > max size → CorruptRecord, magic outside 0–2 → CorruptRecord, a truncated trailing batch returned as a partial tail
+### [Done] REC-0003 Batch framing over a records buffer: size < 14 or > max size → CorruptRecord, magic outside 0–2 → CorruptRecord, a truncated trailing batch returned as a partial tail
 P0 · M1 · Task · deps: REC-0002 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/ByteBufferLogInputStream.java nextBatch/nextBatchSize @4.4.0
 Done when: messages match ByteBufferLogInputStream; the partial tail is exposed (fetch responses may end mid-batch); property: concatenated valid batches iterate back exactly.
+PR: https://github.com/saifaldin14/Kafka/pull/65
 
 ### [To Do] REC-0004 Magic handling: only v2 batches are parsed; v0 and v1 yield `UnsupportedMagic { magic, base_offset }`
 P0 · M1 · Task · deps: REC-0003 · labels: decoder · ref: ADR-0007, KIP-724

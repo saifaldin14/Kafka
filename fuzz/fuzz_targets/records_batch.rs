@@ -1,14 +1,40 @@
-//! Read every v2 header field from arbitrary bytes; compare absolute reads and
-//! typed sentinels with a sequential big-endian cursor independent of the layout table.
+//! Frame arbitrary input with bounded reads and no lost bytes, then compare v2
+//! layout reads with a sequential cursor independent of the layout table.
 #![no_main]
 
-use alluvium_records::{RECORD_BATCH_OVERHEAD, RecordBatch};
+use alluvium_records::{BatchFrames, RECORD_BATCH_OVERHEAD, RecordBatch};
 use alluvium_types::{LeaderEpoch, Offset, ProducerEpoch, ProducerId, Sequence};
 use bytes::{Buf, Bytes};
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|input: &[u8]| {
     let bytes = Bytes::copy_from_slice(input);
+    let mut frames = BatchFrames::new(bytes.clone(), 65536);
+    let mut rest = input;
+    let mut corrupt = false;
+    while let Some(frame) = frames.next() {
+        let Ok(frame) = frame else {
+            assert!(frames.next().is_none() && frames.partial_tail().is_none());
+            corrupt = true;
+            break;
+        };
+        let wire = frame.as_bytes();
+        assert!(!wire.is_empty());
+        rest = rest.strip_prefix(wire.as_ref()).unwrap();
+        let mut prefix = wire.as_ref();
+        prefix.advance(8);
+        assert_eq!(
+            usize::try_from(prefix.get_i32()).unwrap(),
+            prefix.remaining()
+        );
+        assert!(matches!(wire[16], 0..=2));
+    }
+    if !corrupt {
+        assert_eq!(
+            frames.partial_tail().map(Bytes::as_ref),
+            (!rest.is_empty()).then_some(rest)
+        );
+    }
     let Ok(batch) = RecordBatch::view_header(bytes) else {
         assert!(input.len() < RECORD_BATCH_OVERHEAD);
         return;

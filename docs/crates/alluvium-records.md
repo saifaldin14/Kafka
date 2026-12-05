@@ -6,11 +6,11 @@ The [layer 0](../architecture.md#4-code-map) crate reads record batch bytes alre
 
 ## Kafka counterpart
 
-[DefaultRecordBatch](https://github.com/apache/kafka/blob/4.4.0/clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java) defines the offsets and big-endian reads. [Records](https://github.com/apache/kafka/blob/4.4.0/clients/src/main/java/org/apache/kafka/common/record/internal/Records.java) defines the 12-byte prefix excluded from the length field. [ADR-0007](../adr/0007-record-batches-stored-in-wire-format.md) sets the v2-only storage boundary.
+[DefaultRecordBatch](https://github.com/apache/kafka/blob/4.4.0/clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java) defines the offsets and big-endian reads. [Records](https://github.com/apache/kafka/blob/4.4.0/clients/src/main/java/org/apache/kafka/common/record/internal/Records.java) defines the 12-byte prefix excluded from the length field. [ByteBufferLogInputStream](https://github.com/apache/kafka/blob/4.4.0/clients/src/main/java/org/apache/kafka/common/record/internal/ByteBufferLogInputStream.java) checks length then magic before yielding a slice. [ADR-0007](../adr/0007-record-batches-stored-in-wire-format.md) sets the v2-only storage boundary.
 
 ## State machines
 
-None. A header field is an absolute read from immutable input, independent of earlier reads.
+A header field is an absolute read. The [batch framer](../../crates/alluvium-records/src/framing.rs) advances only over a complete batch. If a nonempty prefix cannot yet be completed, it stops and `partial_tail()` exposes that exact slice. A corrupt prefix yields one error instead of a tail; no input is scanned for a possible next header.
 
 ## Invariants
 
@@ -31,3 +31,5 @@ None. The crate has no driver, I/O or state transitions to record.
 ## Debugging
 
 Check what slice the caller supplied and whether its first byte is the batch base offset. The layout view neither locates the header nor validates magic, length, CRC or records. A successful field read is not evidence of a valid batch.
+
+For several batches, use `BatchFrames::new(bytes, max_record_size)` and iterate by reference to retain access to `partial_tail()` after exhaustion. The maximum applies to the declared record size, not to the size plus the log prefix. With 12 bytes present a bad size already fails; with 17 present a bad magic already fails, even if the remaining body hasn't arrived. The [framing tests](../../crates/alluvium-records/tests/framing.rs) pin that order and the exact recovered slices.
