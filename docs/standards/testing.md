@@ -96,6 +96,7 @@ Benchmarks come in two kinds ([ADR-0019](../adr/0019-benchmark-regression-gating
   - Every pull request runs them at its base and at its head in one CI job (`bench`). It fails when a count grows by more than its threshold in [`benches/thresholds.toml`](../../benches/thresholds.toml): 3% unless an override, with its reason, says otherwise.
   - Counts are exact, so a failure is a real change in work done, never noise.
   - Run them with `cargo xtask bench [--base <ref>]`. They need Linux and valgrind; on macOS, use the devcontainer.
+  - The runner must match the `gungraun` library that compiled each benchmark. When an upgrade crosses the base/head boundary, `xtask bench` installs the base's exact runner under `target/bench/base-runner` (needs Cargo registry access on first use). Only the base uses that binary; the head keeps the tool-table pin. Both still run on the same machine with the same thresholds.
 - **Wall-time benchmarks** use criterion.
   - They are each crate's `benches/<area>.rs`, run with `cargo bench -p <crate> --bench <area>`.
   - They are for local work and for the numbers a performance claim needs. CI doesn't run them: wall time on shared runners varies by tens of percent between machines.
