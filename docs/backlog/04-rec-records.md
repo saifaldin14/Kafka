@@ -29,10 +29,11 @@ P0 · M1 · Task · deps: REC-0003 · labels: decoder · ref: ADR-0007, KIP-724
 Done when: a v1 batch is rejected without reading past its header; the error is documented as the ADR-0007/KIP-724 boundary.
 PR: https://github.com/saifaldin14/Kafka/pull/66
 
-### [In Progress] REC-0005 Minimum batch size: a v2 batch smaller than 61 bytes is CorruptRecord
+### [In Review] REC-0005 Minimum batch size: a v2 batch smaller than 61 bytes is CorruptRecord
 P0 · M1 · Task · deps: REC-0003 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java ensureValid @4.4.0
 Done when: message equals Kafka's "Record batch is corrupt (the size … is smaller than the minimum allowed overhead 61)"; boundary tests at 60 and 61.
 Owner: @saifaldin14
+PR: https://github.com/saifaldin14/Kafka/pull/67
 
 ### [To Do] REC-0006 Attribute bits 0–2: compression codec id (0 none, 1 gzip, 2 snappy, 3 lz4, 4 zstd); ids 5–7 are `UnknownCompressionCodec`; bits 7–15 ignored and preserved
 P0 · M1 · Task · deps: REC-0002, TYPE-F12 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java COMPRESSION_CODEC_MASK; clients/src/main/java/org/apache/kafka/common/record/internal/CompressionType.java forId @4.4.0
