@@ -4,7 +4,7 @@
 
 Record batch v2 parsing, building, CRC32C, the four compression codecs with Kafka-compatible framing, bounded decompression, control batches, and append-time validation.
 
-## [In Progress] REC-F01 Batch header parsing
+## [Done] REC-F01 Batch header parsing
 P0 · M1 · Feature · deps: TYPE-F02, PROTO-F03
 Scope: Parse and validate the record batch v2 header: base offset, length, leader epoch, magic, CRC, attributes, last offset delta, timestamps, producer fields, record count.
 
@@ -86,11 +86,11 @@ P0 · M1 · Task · deps: REC-0004, REC-0005, REC-0006, REC-0008, REC-0009, REC-
 Done when: proptest strategies from TEST-F16 cover every attribute combination and sentinel; regressions persisted.
 PR: https://github.com/saifaldin14/Kafka/pull/74
 
-### [In Progress] REC-0016 `docs/formats/record-batch-v2.md`: byte layout, attribute bits, sentinel values and an annotated hex example
+### [Done] REC-0016 `docs/formats/record-batch-v2.md`: byte layout, attribute bits, sentinel values and an annotated hex example
 P1 · M1 · Task · deps: REC-0015 · labels: docs
 Done when: a reader can decode the example header by hand from the page.
 Notes: A fresh reader given only the page's reference sections and the raw hex dump, with the annotations removed, decoded all 13 fields and 11 derived values correctly. Their wording feedback (absent timestamps, the base timestamp's meaning, count versus last offset delta, last sequence without a base) was applied before merge.
-Owner: @saifaldin14
+PR: https://github.com/saifaldin14/Kafka/pull/75
 
 ## [To Do] REC-F02 Record parsing
 P0 · M1 · Feature · deps: REC-F01
