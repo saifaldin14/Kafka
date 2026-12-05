@@ -63,7 +63,7 @@ The workspace is a set of crates under `crates/`. **A crate is created when its 
 |---|---|---|---|
 | 0 | `alluvium-types` | Domain newtypes (`BrokerId`, `TopicId`, `TopicName`, `Offset`, `LeaderEpoch`, `ProducerId`…), `Clock` trait, `Secret<T>` | various |
 | 0 | `alluvium-protocol` | Wire primitives (varints, compact strings, tagged fields), generated request/response types, `ApiKey`, `ErrorCode`, version ranges | `clients/…/common/protocol`, `common/message` |
-| 0 | `alluvium-records` | Record batch v2: parse, build, validate, CRC32C, compression (gzip, snappy, lz4, zstd) | `common/record`, `LogValidator` |
+| 0 | `alluvium-records` | Record batch v2 ([format](formats/record-batch-v2.md)): parse, build, validate, CRC32C, compression (gzip, snappy, lz4, zstd) | `common/record`, `LogValidator` |
 | 1 | `alluvium-storage` | Partition log: segments, offset/time indexes, recovery, retention, compaction, producer state, leader-epoch cache. File I/O goes through a narrow `fs` trait, so tests can inject faults | `storage/…/internals/log` |
 | 1 | `alluvium-raft` | KRaft consensus state machine (vote, fetch, snapshots, voter changes) | `raft/` |
 | 1 | `alluvium-metadata` | Metadata record types (generated), `MetadataImage`/`MetadataDelta`, replay | `metadata/…/image` |
