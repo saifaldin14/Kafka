@@ -22,7 +22,7 @@ Decisions are in [ADR-0003](../adr/0003-deterministic-simulation-testing.md).
 
 1. **A bug fix starts with a failing test** that reproduces the bug at the lowest level that can show it.
 2. **No real time and no sleeps.** Tests use the simulated clock. Waiting for "long enough" is a flaky test waiting to happen.
-3. **No real randomness.** Randomized tests take a seed, print it on failure, and replay it via `ALLUVIUM_SIM_SEED` or proptest's persisted regressions (committed under `proptest-regressions/`).
+3. **No real randomness.** Randomized tests take a seed, print it on failure, and replay it via `ALLUVIUM_SIM_SEED` or proptest's persisted regressions, which are committed: a unit test's go in its crate's `proptest-regressions/<module>.txt`, and an integration test's (under `tests/`, where proptest finds no `lib.rs`) beside it as `tests/<file>.proptest-regressions`.
 4. **Test behavior, not implementation.** Assert on outputs, emitted actions, state visible through the public API, and invariants, not on private fields or call counts.
 5. **Don't mock our own state machines.** Use the real machine under a simulated driver. Mocks are for external systems only.
 6. **Every test is independent and parallel-safe.** nextest runs each test in its own process. Tests use temporary directories and never fixed ports.
@@ -67,7 +67,7 @@ A sans-I/O state machine is tested against a reference model: a few lines of pla
 On failure:
 - proptest shrinks the sequence to the shortest one of the simplest operations that still fails;
 - its message prints the operations as `Debug` does, which for plain enums is valid Rust;
-- the seed is recorded in `proptest-regressions/`.
+- the seed is recorded in the persisted regressions (rule 3).
 
 Paste the operations into a unit test that calls `compare` on that slice, so the failure stays fixed (rule 1).
 

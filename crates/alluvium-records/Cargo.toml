@@ -13,6 +13,7 @@ bytes = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+alluvium-types = { workspace = true, features = ["proptest-strategies"] }
 proptest = { workspace = true }
 
 [lints]

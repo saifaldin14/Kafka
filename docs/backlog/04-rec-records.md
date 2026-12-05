@@ -81,9 +81,10 @@ P0 · M1 · Task · deps: REC-0011, REC-0012, REC-0006, TYPE-F09 · labels: secu
 Done when: output contains no record bytes (test); format used by dump tools and logs.
 PR: https://github.com/saifaldin14/Kafka/pull/73
 
-### [To Do] REC-0015 Property tests: arbitrary header values encode → parse identically; corrupted length or magic produces the documented errors
+### [In Progress] REC-0015 Property tests: arbitrary header values encode → parse identically; corrupted length or magic produces the documented errors
 P0 · M1 · Task · deps: REC-0004, REC-0005, REC-0006, REC-0008, REC-0009, REC-0010, REC-0012, REC-0011, REC-0013, TEST-F16 · labels: test
 Done when: proptest strategies from TEST-F16 cover every attribute combination and sentinel; regressions persisted.
+Owner: @saifaldin14
 
 ### [To Do] REC-0016 `docs/formats/record-batch-v2.md`: byte layout, attribute bits, sentinel values and an annotated hex example
 P1 · M1 · Task · deps: REC-0015 · labels: docs

@@ -4,10 +4,11 @@
 //!
 //! Generate the operations as a `Vec` with weighted choices (`vec(prop_oneof![...], ..)`)
 //! and call [`compare`] in a `proptest!` test. proptest shrinks a failure to the shortest
-//! sequence of the simplest operations that still fails, and records its seed in the
-//! test file's `proptest-regressions/` entry. Its message lists the operations as `Debug`
-//! prints them, which for plain enums is Rust: paste them into a unit test that calls
-//! [`compare`] on that slice to keep the failure as a regression test.
+//! sequence of the simplest operations that still fails, and persists its seed where
+//! the [testing standard](../../../../docs/standards/testing.md) rule 3 says. Its
+//! message lists the operations as `Debug` prints them, which for plain enums is Rust:
+//! paste them into a unit test that calls [`compare`] on that slice to keep the failure
+//! as a regression test.
 //!
 //! Operations aren't filtered by the state: one that the current state makes invalid is
 //! applied anyway, and the system must reject it as the model does.
