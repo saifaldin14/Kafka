@@ -2,7 +2,9 @@
 
 use std::fmt;
 
-use alluvium_types::{CompressionType, LeaderEpoch, Offset, ProducerEpoch, ProducerId, Sequence};
+use alluvium_types::{
+    CompressionType, LeaderEpoch, Offset, ProducerEpoch, ProducerId, Sequence, TimestampType,
+};
 use bytes::Bytes;
 
 use crate::RecordError;
@@ -28,8 +30,13 @@ pub const LOG_OVERHEAD: usize = LEADER_EPOCH;
 /// Bytes through the record count; the first record starts here.
 pub const RECORD_BATCH_OVERHEAD: usize = RECORD_COUNT + size_of::<i32>();
 
-// Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.COMPRESSION_CODEC_MASK
+// Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch attribute masks
+// Every mask is in the low byte; bits 7–15 are reserved.
 const COMPRESSION_CODEC_MASK: u8 = 0x07;
+const TIMESTAMP_TYPE_MASK: u8 = 0x08;
+const TRANSACTIONAL_FLAG_MASK: u8 = 0x10;
+const CONTROL_FLAG_MASK: u8 = 0x20;
+const DELETE_HORIZON_FLAG_MASK: u8 = 0x40;
 
 /// The supplied bytes viewed using the v2 header layout; no batch bytes are copied.
 #[derive(Clone)]
@@ -113,16 +120,51 @@ impl RecordBatch {
         i16::from_be_bytes(self.field::<ATTRIBUTES, 2>())
     }
 
+    /// The low attribute byte, which holds every defined bit.
+    fn attribute_bits(&self) -> u8 {
+        let [_, low] = self.field::<ATTRIBUTES, 2>();
+        low
+    }
+
     /// The codec in attribute bits 0–2. Every other bit is ignored here.
     ///
     /// # Errors
     /// [`RecordError::UnknownCompressionCodec`] for ids 5 to 7.
     // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.compressionType
     pub fn compression_type(&self) -> Result<CompressionType, RecordError> {
-        let [_, low] = self.field::<ATTRIBUTES, 2>();
-        let id = (low & COMPRESSION_CODEC_MASK).cast_signed();
+        let id = (self.attribute_bits() & COMPRESSION_CODEC_MASK).cast_signed();
         // `from_id` fails only for an unknown id, which the typed error carries.
         CompressionType::from_id(id).map_err(|_| RecordError::UnknownCompressionCodec { id })
+    }
+
+    /// Attribute bit 3: who set the timestamps. Record-level use of `LogAppendTime`
+    /// (every record takes the batch max timestamp) belongs to record iteration.
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.timestampType
+    pub fn timestamp_type(&self) -> TimestampType {
+        if self.attribute_bits() & TIMESTAMP_TYPE_MASK == 0 {
+            TimestampType::CreateTime
+        } else {
+            TimestampType::LogAppendTime
+        }
+    }
+
+    /// Attribute bit 4: the batch belongs to a transaction.
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.isTransactional
+    pub fn is_transactional(&self) -> bool {
+        self.attribute_bits() & TRANSACTIONAL_FLAG_MASK != 0
+    }
+
+    /// Attribute bit 5: the batch holds control records, such as transaction markers.
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.isControlBatch
+    pub fn is_control_batch(&self) -> bool {
+        self.attribute_bits() & CONTROL_FLAG_MASK != 0
+    }
+
+    /// Attribute bit 6: compaction set a delete horizon, stored in the base timestamp
+    /// field. `None` without the flag; with it, the base timestamp as written.
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.deleteHorizonMs
+    pub fn delete_horizon_ms(&self) -> Option<i64> {
+        (self.attribute_bits() & DELETE_HORIZON_FLAG_MASK != 0).then(|| self.base_timestamp_ms())
     }
 
     /// Last offset relative to the base, as written.
