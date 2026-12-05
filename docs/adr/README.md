@@ -28,9 +28,10 @@ An ADR records a decision that is hard to reverse, crosses crates, deviates from
 | [0013](0013-key-hash-space.md) | Key hash space | Accepted |
 | [0014](0014-namespace-identity.md) | Namespace identity | Accepted |
 | [0015](0015-project-license-and-contributor-terms.md) | Project license and contributor terms | Accepted |
-| [0016](0016-layer-0-crates-may-depend-on-alluvium-types.md) | Layer 0 crates may depend on alluvium-types | Accepted |
+| [0016](0016-layer-0-crates-may-depend-on-alluvium-types.md) | Layer 0 crates may depend on alluvium-types | Superseded by 0022 |
 | [0017](0017-per-decode-allocation-budget.md) | A per-decode allocation budget | Accepted |
 | [0018](0018-fuzz-corpus-storage.md) | Fuzz corpus storage | Accepted |
 | [0019](0019-benchmark-regression-gating.md) | Benchmark regression gating | Accepted |
 | [0020](0020-known-tagged-fields-read-within-their-declared-size.md) | Known tagged fields are read within their declared size | Accepted |
 | [0021](0021-alluvium-internal-api-keys.md) | Alluvium-internal API keys | Accepted |
+| [0022](0022-records-reuses-protocol-codecs.md) | Same-layer dependencies of the record and protocol codecs | Accepted |

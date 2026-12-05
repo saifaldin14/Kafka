@@ -43,13 +43,19 @@ pub(crate) struct AllowedEdge {
     pub(crate) adr: &'static str,
 }
 
-/// Same-layer dependencies that are allowed: a layer 0 crate may depend on
-/// `alluvium-types` (ADR-0016). Each edge is added when it first exists.
-pub(crate) const SAME_LAYER_ALLOWED: &[AllowedEdge] = &[AllowedEdge {
-    from: "alluvium-protocol",
-    to: "alluvium-types",
-    adr: "0016",
-}];
+/// Individual same-layer edges authorized by ADR-0022.
+pub(crate) const SAME_LAYER_ALLOWED: &[AllowedEdge] = &[
+    AllowedEdge {
+        from: "alluvium-protocol",
+        to: "alluvium-types",
+        adr: "0022",
+    },
+    AllowedEdge {
+        from: "alluvium-records",
+        to: "alluvium-protocol",
+        adr: "0022",
+    },
+];
 
 /// Crates that layers 0-2 must never reach, with the reason each is banned.
 pub(crate) const RUNTIME_CRATES: &[(&str, &str)] = &[
@@ -799,6 +805,26 @@ mod tests {
     fn the_real_architecture_doc_matches_the_layer_table() {
         let text = include_str!("../../docs/architecture.md");
         assert_eq!(check_architecture(text), []);
+    }
+
+    #[test]
+    fn records_may_use_protocol_but_protocol_cannot_parse_records() {
+        let records = "alluvium-records";
+        let protocol = "alluvium-protocol";
+        let adrs = crate::repo_root().join("docs/adr");
+        let check = |edges: &[(&str, &str, DepKind)]| {
+            check_graph(
+                &graph(&[records, protocol], &[], edges),
+                super::SAME_LAYER_ALLOWED,
+                &adrs,
+            )
+        };
+        let forward = (records, protocol, DepKind::Normal);
+        assert_eq!(check(&[forward]), []);
+        assert!(
+            matches!(check(&[forward, (protocol, records, DepKind::Normal)]).as_slice(), [Violation::Edge { rule: EdgeRule::SameLayer, from, to, .. }]
+            if from == protocol && to == records)
+        );
     }
 
     #[test]
