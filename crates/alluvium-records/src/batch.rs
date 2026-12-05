@@ -40,8 +40,14 @@ impl RecordBatch {
     /// # Errors
     /// [`RecordError::ShortHeader`] if the fixed header does not fit.
     pub fn view_header(bytes: Bytes) -> Result<Self, RecordError> {
+        Self::with_header(bytes).map_err(|size| RecordError::ShortHeader { size })
+    }
+
+    /// A raw layout view and a complete frame share the same bound, but only the
+    /// latter knows that a short input is the *entire* declared batch.
+    pub(crate) fn with_header(bytes: Bytes) -> Result<Self, usize> {
         if bytes.len() < RECORD_BATCH_OVERHEAD {
-            return Err(RecordError::ShortHeader { size: bytes.len() });
+            return Err(bytes.len());
         }
         Ok(Self(bytes))
     }

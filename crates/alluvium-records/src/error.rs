@@ -48,6 +48,16 @@ pub enum RecordError {
         /// Bytes actually available.
         size: usize,
     },
+    /// The complete v2 frame is smaller than its fixed header.
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.ensureValid
+    #[error(
+        "Record batch is corrupt (the size {size} is smaller than the minimum allowed overhead {})",
+        crate::RECORD_BATCH_OVERHEAD
+    )]
+    BatchTooSmall {
+        /// Total batch size, including the log prefix.
+        size: usize,
+    },
     /// The required base offset was not representable as an `Offset`.
     #[error("invalid record batch base offset: {0}")]
     BaseOffset(#[from] OffsetError),
@@ -61,6 +71,7 @@ impl RecordError {
     pub fn error_code(&self) -> ErrorCode {
         match self {
             Self::ShortHeader { .. }
+            | Self::BatchTooSmall { .. }
             | Self::RecordSizeTooSmall { .. }
             | Self::RecordSizeTooLarge { .. }
             | Self::InvalidMagic { .. } => ErrorCode::CorruptMessage,
