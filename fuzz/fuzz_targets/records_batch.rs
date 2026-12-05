@@ -65,6 +65,9 @@ fuzz_target!(|input: &[u8]| {
         return;
     };
     assert_eq!(batch.as_bytes().as_ref(), input);
+    // The summary is infallible on any header.
+    let summary = format!("{batch:?}");
+    assert!(summary.starts_with("RecordBatch(magic="));
     let mut cursor = input;
     let base_offset = cursor.get_i64();
     assert_eq!(

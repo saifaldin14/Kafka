@@ -301,6 +301,9 @@ impl RecordBatch {
 // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/RecordBatch.java@4.4.0 RecordBatch.NO_TIMESTAMP
 const NO_TIMESTAMP: i64 = -1;
 
+// Parity: clients/src/main/java/org/apache/kafka/common/record/internal/RecordBatch.java@4.4.0 RecordBatch.NO_SEQUENCE
+const NO_SEQUENCE: i32 = -1;
+
 /// A timestamp field: `None` for `NO_TIMESTAMP`, otherwise a non-negative wall time.
 fn nullable_timestamp(millis: i64) -> Result<Option<WallTime>, RecordError> {
     if millis == NO_TIMESTAMP {
@@ -324,10 +327,61 @@ pub fn increment_sequence(sequence: i32, increment: i32) -> i32 {
     }
 }
 
+/// One line, in Kafka's `RecordBatch.toString` order and names, with the record count
+/// and producer id and epoch added. Only header fields are read, never record bytes.
+/// It can't fail: every field prints its raw value (offsets and sequences as Kafka's
+/// wrapping arithmetic gives them), and an unknown codec prints as `unknown(<id>)`.
+// Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.toString
+impl fmt::Display for RecordBatch {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let base_offset = i64::from_be_bytes(self.field::<BASE_OFFSET, 8>());
+        let delta = self.last_offset_delta();
+        let base_sequence = i32::from_be_bytes(self.field::<BASE_SEQUENCE, 4>());
+        let last_sequence = if base_sequence == NO_SEQUENCE {
+            NO_SEQUENCE
+        } else {
+            increment_sequence(base_sequence, delta)
+        };
+        write!(
+            f,
+            "RecordBatch(magic={}, offsets=[{base_offset}, {}], count={}, ",
+            self.magic(),
+            base_offset.wrapping_add(i64::from(delta)),
+            i32::from_be_bytes(self.field::<RECORD_COUNT, 4>()),
+        )?;
+        write!(
+            f,
+            "producerId={}, producerEpoch={}, sequence=[{base_sequence}, {last_sequence}], ",
+            i64::from_be_bytes(self.field::<PRODUCER_ID, 8>()),
+            i16::from_be_bytes(self.field::<PRODUCER_EPOCH, 2>()),
+        )?;
+        write!(
+            f,
+            "partitionLeaderEpoch={}, isTransactional={}, isControlBatch={}, ",
+            i32::from_be_bytes(self.field::<LEADER_EPOCH, 4>()),
+            self.is_transactional(),
+            self.is_control_batch(),
+        )?;
+        match self.compression_type() {
+            Ok(codec) => write!(f, "compression={codec}, ")?,
+            Err(_) => write!(
+                f,
+                "compression=unknown({}), ",
+                self.attribute_bits() & COMPRESSION_CODEC_MASK
+            )?,
+        }
+        write!(
+            f,
+            "timestampType={}, crc={})",
+            self.timestamp_type(),
+            self.checksum()
+        )
+    }
+}
+
+/// The batch's size and its [`Display`](fmt::Display) summary; never record bytes.
 impl fmt::Debug for RecordBatch {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("RecordBatch")
-            .field("size", &self.0.len())
-            .finish_non_exhaustive()
+        write!(f, "{self} size={}", self.0.len())
     }
 }

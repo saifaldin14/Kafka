@@ -14,7 +14,7 @@ A header field is an absolute read. The [batch framer](../../crates/alluvium-rec
 
 ## Invariants
 
-`RecordBatch::view_header` checks the fixed 61-byte header fits. Every field's end is checked against that bound at compile time. The view keeps the original allocation alive, including when the caller supplied a slice; callers must account for the retained allocation, not just the header. `Debug` reports size, never payload.
+`RecordBatch::view_header` checks the fixed 61-byte header fits. Every field's end is checked against that bound at compile time. The view keeps the original allocation alive, including when the caller supplied a slice; callers must account for the retained allocation, not just the header. `Display` and `Debug` read only header fields, never record bytes.
 
 ## Events, metrics and flight recorder
 
@@ -39,6 +39,8 @@ For a complete frame, `BatchFrame::into_v2` rejects v0/v1 as `UnsupportedMagic` 
 `cargo test --locked -p alluvium-records` runs the [hand-built header and boundary tests](../../crates/alluvium-records/tests/header.rs). The [records fuzz target](../../fuzz/fuzz_targets/records_batch.rs) checks all header fields against a sequential cursor. Replay an input with `cargo xtask fuzz records_batch <input>`.
 
 ## Debugging
+
+Log or dump a batch with its `Display`, one line in Kafka's `RecordBatch.toString` order with the record count and producer id and epoch added: `RecordBatch(magic=2, offsets=[100, 104], count=5, producerId=7, producerEpoch=1, sequence=[10, 14], partitionLeaderEpoch=3, isTransactional=true, isControlBatch=false, compression=gzip, timestampType=LogAppendTime, crc=3735928559)`. It prints raw header values even where a typed accessor would fail, with offsets and sequences computed by Kafka's wrapping arithmetic and an unknown codec as `unknown(<id>)`. So it describes a malformed batch instead of hiding it. `Debug` adds ` size=<bytes>`. The [summary tests](../../crates/alluvium-records/tests/summary.rs) pin the format.
 
 Start by comparing the signed length field with the **available** bytes: the total frame size is 12 plus the length field. A complete v2 frame declaring 48 has 60 bytes and fails `into_v2` with `BatchTooSmall` (`CORRUPT_MESSAGE`). If it declares 49 but only 60 bytes arrived, the framer returns those bytes as a partial tail instead. All 61 bytes pass the size check, regardless of whether the CRC or records are valid.
 
