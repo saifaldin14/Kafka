@@ -2,8 +2,50 @@
 
 use alluvium_protocol::ErrorCode;
 use alluvium_records::{RecordBatch, RecordError};
-use alluvium_types::{LeaderEpoch, ProducerEpoch, ProducerId, Sequence};
+use alluvium_types::{CompressionType, LeaderEpoch, ProducerEpoch, ProducerId, Sequence};
 use bytes::{BufMut as _, Bytes, BytesMut};
+
+/// A zeroed 61-byte header with `attributes` at offset 21, the v2 layout's position.
+fn with_attributes(attributes: i16) -> Result<RecordBatch, RecordError> {
+    let mut wire = BytesMut::zeroed(61);
+    wire[21..23].copy_from_slice(&attributes.to_be_bytes());
+    RecordBatch::view_header(wire.freeze())
+}
+
+#[test]
+fn compression_reads_only_bits_0_to_2_and_attributes_keep_every_bit() -> Result<(), RecordError> {
+    let codecs = [
+        Ok(CompressionType::None),
+        Ok(CompressionType::Gzip),
+        Ok(CompressionType::Snappy),
+        Ok(CompressionType::Lz4),
+        Ok(CompressionType::Zstd),
+        Err(5),
+        Err(6),
+        Err(7),
+    ];
+    // No other bits; all of them; and two alternating patterns over bits 3–15.
+    for others in [0x0000_u16, 0xfff8, 0x5550, 0xaaa8] {
+        for (id, expected) in (0_u16..).zip(codecs) {
+            let attributes = (others | id).cast_signed();
+            let batch = with_attributes(attributes)?;
+            assert_eq!(batch.attributes(), attributes);
+            match (batch.compression_type(), expected) {
+                (Ok(actual), Ok(codec)) => assert_eq!(actual, codec),
+                (Err(error), Err(id)) => {
+                    assert_eq!(error, RecordError::UnknownCompressionCodec { id });
+                    assert_eq!(
+                        error.to_string(),
+                        format!("Unknown compression type id: {id}")
+                    );
+                    assert_eq!(error.error_code(), ErrorCode::UnknownServerError);
+                }
+                (actual, expected) => panic!("{attributes:#06x}: {actual:?} != {expected:?}"),
+            }
+        }
+    }
+    Ok(())
+}
 
 #[test]
 fn reads_each_field_from_the_original_allocation() -> Result<(), RecordError> {

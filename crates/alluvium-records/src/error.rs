@@ -58,6 +58,13 @@ pub enum RecordError {
         /// Total batch size, including the log prefix.
         size: usize,
     },
+    /// Attribute bits 0–2 name no codec (ids 5 to 7).
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/CompressionType.java@4.4.0 CompressionType.forId
+    #[error("Unknown compression type id: {id}")]
+    UnknownCompressionCodec {
+        /// The id from attribute bits 0–2.
+        id: i8,
+    },
     /// The required base offset was not representable as an `Offset`.
     #[error("invalid record batch base offset: {0}")]
     BaseOffset(#[from] OffsetError),
@@ -75,6 +82,14 @@ impl RecordError {
             | Self::RecordSizeTooSmall { .. }
             | Self::RecordSizeTooLarge { .. }
             | Self::InvalidMagic { .. } => ErrorCode::CorruptMessage,
+            // Kafka's `forId` throws IllegalArgumentException, not an ApiException. Produce
+            // v3-v6 hit it in validateRecords, which KafkaApis.handle turns into an error
+            // response; v7+ hit it in UnifiedLog's append, which ReplicaManager keeps as the
+            // partition error. Both report it through Errors.forException, so the code is
+            // UNKNOWN_SERVER_ERROR. REC-0158 confirms it against a live broker.
+            // Parity: core/src/main/scala/kafka/server/KafkaApis.scala@4.4.0 KafkaApis.handleProduceRequest
+            // Parity: storage/src/main/java/org/apache/kafka/storage/internals/log/UnifiedLog.java@4.4.0 UnifiedLog.analyzeAndValidateRecords
+            Self::UnknownCompressionCodec { .. } => ErrorCode::UnknownServerError,
             // Parity: clients/src/main/java/org/apache/kafka/common/requests/ProduceRequest.java@4.4.0 ProduceRequest.validateRecords
             Self::UnsupportedMagic { .. } | Self::BaseOffset(_) | Self::Identifier(_) => {
                 ErrorCode::InvalidRecord

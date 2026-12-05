@@ -26,6 +26,8 @@ None. The crate has no driver, I/O or state transitions to record.
 
 For a complete frame, `BatchFrame::into_v2` rejects v0/v1 as `UnsupportedMagic` with the signed base offset from the common prefix, without reading v2-only fields. This is the [ADR-0007](../adr/0007-record-batches-stored-in-wire-format.md)/KIP-724 boundary. Kafka's [ProduceRequest.validateRecords](https://github.com/apache/kafka/blob/4.4.0/clients/src/main/java/org/apache/kafka/common/requests/ProduceRequest.java) throws `InvalidRecordException` for non-v2 magic, hence `INVALID_RECORD` here. A magic byte outside 0–2 instead fails framing as `CORRUPT_MESSAGE`; an incomplete frame with legal legacy magic is still just a partial tail.
 
+`compression_type()` reads attribute bits 0–2 only; `attributes()` returns all 16 bits as written, so reserved bits 7–15 are never lost by reading. Ids 5–7 are `UnknownCompressionCodec`, mapped to `UNKNOWN_SERVER_ERROR`. That is deliberate parity, not a fallback: Kafka's `CompressionType.forId` throws `IllegalArgumentException`, which is not an `ApiException`, so both Produce paths (`validateRecords` before v7, the log append from v7) report it through `Errors.forException` as `UNKNOWN_SERVER_ERROR`. REC-0158 confirms this against a live broker.
+
 ## Tests
 
 `cargo test --locked -p alluvium-records` runs the [hand-built header and boundary tests](../../crates/alluvium-records/tests/header.rs). The [records fuzz target](../../fuzz/fuzz_targets/records_batch.rs) checks all header fields against a sequential cursor. Replay an input with `cargo xtask fuzz records_batch <input>`.
