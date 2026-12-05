@@ -1,7 +1,7 @@
 //! Kafka framing boundaries, validation order, and recovery of the original slices.
 
 use alluvium_protocol::ErrorCode;
-use alluvium_records::BatchFrames;
+use alluvium_records::{BatchFrames, RecordError};
 use bytes::{BufMut as _, BytesMut};
 use proptest::prelude::*;
 
@@ -67,6 +67,43 @@ fn partial_input_is_neither_corruption_nor_clean_eof() {
         assert!(frames.next().is_none());
         assert!(frames.partial_tail().is_none());
     }
+}
+
+#[test]
+fn legacy_magic_needs_no_v2_fields_but_requires_a_complete_frame() {
+    for (magic, size) in [(0, 14), (1, 22)] {
+        let mut bytes = prefix(size, magic);
+        bytes.resize(12 + usize::try_from(size).unwrap(), 0);
+        let wire = bytes.freeze();
+        let mut complete = BatchFrames::new(wire.clone(), 100);
+        let error = complete.next().unwrap().unwrap().into_v2().unwrap_err();
+        assert_eq!(
+            error,
+            RecordError::UnsupportedMagic {
+                magic,
+                base_offset: 37
+            }
+        );
+        assert_eq!(error.error_code(), ErrorCode::InvalidRecord);
+        let partial = wire.slice(..wire.len() - 1);
+        let mut frames = BatchFrames::new(partial.clone(), 100);
+        assert!(frames.next().is_none());
+        assert_eq!(frames.partial_tail(), Some(&partial));
+    }
+}
+
+#[test]
+fn v2_dispatch_keeps_the_original_bytes() -> Result<(), RecordError> {
+    let mut bytes = prefix(49, 2);
+    bytes.resize(61, 0);
+    let wire = bytes.freeze();
+    let batch = BatchFrames::new(wire.clone(), 49)
+        .next()
+        .unwrap()?
+        .into_v2()?;
+    assert_eq!(batch.magic(), 2);
+    assert_eq!(batch.as_bytes().as_ptr(), wire.as_ptr());
+    Ok(())
 }
 
 proptest! {

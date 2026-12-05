@@ -29,6 +29,16 @@ pub enum RecordError {
         /// Magic as a signed byte.
         magic: i8,
     },
+    /// A complete legacy batch was passed to the v2-only record decoder (KIP-724).
+    #[error(
+        "record batch at base offset {base_offset} has unsupported magic {magic}; expected magic 2"
+    )]
+    UnsupportedMagic {
+        /// Recognized legacy format (0 or 1).
+        magic: i8,
+        /// The common prefix's signed offset, before any record interpretation.
+        base_offset: i64,
+    },
     /// Not enough bytes for all the fields in the v2 header.
     #[error(
         "record batch header requires {} bytes, got {size}",
@@ -54,7 +64,10 @@ impl RecordError {
             | Self::RecordSizeTooSmall { .. }
             | Self::RecordSizeTooLarge { .. }
             | Self::InvalidMagic { .. } => ErrorCode::CorruptMessage,
-            Self::BaseOffset(_) | Self::Identifier(_) => ErrorCode::InvalidRecord,
+            // Parity: clients/src/main/java/org/apache/kafka/common/requests/ProduceRequest.java@4.4.0 ProduceRequest.validateRecords
+            Self::UnsupportedMagic { .. } | Self::BaseOffset(_) | Self::Identifier(_) => {
+                ErrorCode::InvalidRecord
+            }
         }
     }
 }

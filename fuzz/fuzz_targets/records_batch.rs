@@ -2,7 +2,7 @@
 //! layout reads with a sequential cursor independent of the layout table.
 #![no_main]
 
-use alluvium_records::{BatchFrames, RECORD_BATCH_OVERHEAD, RecordBatch};
+use alluvium_records::{BatchFrames, RECORD_BATCH_OVERHEAD, RecordBatch, RecordError};
 use alluvium_types::{LeaderEpoch, Offset, ProducerEpoch, ProducerId, Sequence};
 use bytes::{Buf, Bytes};
 use libfuzzer_sys::fuzz_target;
@@ -27,7 +27,26 @@ fuzz_target!(|input: &[u8]| {
             usize::try_from(prefix.get_i32()).unwrap(),
             prefix.remaining()
         );
-        assert!(matches!(wire[16], 0..=2));
+        let magic = wire[16].cast_signed();
+        let size = wire.len();
+        let base_offset = wire.as_ref().get_i64();
+        match (magic, frame.into_v2()) {
+            (
+                0 | 1,
+                Err(RecordError::UnsupportedMagic {
+                    magic: actual,
+                    base_offset: offset,
+                }),
+            ) => {
+                assert_eq!((actual, offset), (magic, base_offset));
+            }
+            (2, Ok(batch)) => assert_eq!(batch.as_bytes().len(), size),
+            (2, Err(RecordError::ShortHeader { size: actual })) => {
+                assert_eq!(size, actual);
+                assert!(size < RECORD_BATCH_OVERHEAD);
+            }
+            _ => panic!("framed magic and dispatch disagree"),
+        }
     }
     if !corrupt {
         assert_eq!(
