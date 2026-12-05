@@ -65,9 +65,10 @@ fuzz_target!(|input: &[u8]| {
     };
     assert_eq!(batch.as_bytes().as_ref(), input);
     let mut cursor = input;
+    let base_offset = cursor.get_i64();
     assert_eq!(
         batch.base_offset(),
-        Offset::try_from(cursor.get_i64()).map_err(Into::into)
+        Offset::try_from(base_offset).map_err(Into::into)
     );
     assert_eq!(batch.declared_length(), cursor.get_i32());
     assert_eq!(
@@ -89,7 +90,20 @@ fuzz_target!(|input: &[u8]| {
     );
     assert_eq!(batch.is_transactional(), attributes >> 4 & 1 == 1);
     assert_eq!(batch.is_control_batch(), attributes >> 5 & 1 == 1);
-    assert_eq!(batch.last_offset_delta(), cursor.get_i32());
+    let delta = cursor.get_i32();
+    assert_eq!(batch.last_offset_delta(), delta);
+    // In i128 nothing overflows, so this is an independent model of the checked sums.
+    let last = i128::from(base_offset) + i128::from(delta);
+    let in_range =
+        |n: i128| (base_offset >= 0 && (0..=i128::from(i64::MAX)).contains(&n)).then_some(n);
+    assert_eq!(
+        batch.last_offset().ok().map(|o| i128::from(o.get())),
+        in_range(last)
+    );
+    assert_eq!(
+        batch.next_offset().ok().map(|o| i128::from(o.get())),
+        in_range(last).and_then(|_| in_range(last + 1))
+    );
     let base_timestamp = cursor.get_i64();
     assert_eq!(batch.base_timestamp_ms(), base_timestamp);
     assert_eq!(
@@ -109,5 +123,8 @@ fuzz_target!(|input: &[u8]| {
         batch.base_sequence(),
         Sequence::from_wire_nullable(cursor.get_i32()).map_err(Into::into)
     );
-    assert_eq!(batch.record_count(), cursor.get_i32());
+    assert_eq!(
+        batch.record_count().ok(),
+        u32::try_from(cursor.get_i32()).ok()
+    );
 });

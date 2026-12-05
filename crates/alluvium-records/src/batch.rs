@@ -172,6 +172,31 @@ impl RecordBatch {
         i32::from_be_bytes(self.field::<LAST_OFFSET_DELTA, 4>())
     }
 
+    /// The batch's last offset: base offset plus the last offset delta. Kafka adds them
+    /// as Java `long`s, which wrap; here a result outside `[0, i64::MAX]` is an error.
+    ///
+    /// # Errors
+    /// [`RecordError::BaseOffset`] for a negative base offset, or
+    /// [`RecordError::OffsetOverflow`] if the sum is out of range.
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.lastOffset
+    pub fn last_offset(&self) -> Result<Offset, RecordError> {
+        self.base_offset()?
+            .checked_add(i64::from(self.last_offset_delta()))
+            .map_err(RecordError::OffsetOverflow)
+    }
+
+    /// The offset after the batch: its last offset plus one.
+    ///
+    /// # Errors
+    /// As [`RecordBatch::last_offset`], and [`RecordError::OffsetOverflow`] if the last
+    /// offset is `i64::MAX`.
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/AbstractRecordBatch.java@4.4.0 AbstractRecordBatch.nextOffset
+    pub fn next_offset(&self) -> Result<Offset, RecordError> {
+        self.last_offset()?
+            .next()
+            .map_err(RecordError::OffsetOverflow)
+    }
+
     /// Raw base timestamp in milliseconds, including sentinel values.
     pub fn base_timestamp_ms(&self) -> i64 {
         i64::from_be_bytes(self.field::<BASE_TIMESTAMP, 8>())
@@ -212,9 +237,18 @@ impl RecordBatch {
         ))?)
     }
 
-    /// The signed record count as written; does not validate or iterate the records.
-    pub fn record_count(&self) -> i32 {
-        i32::from_be_bytes(self.field::<RECORD_COUNT, 4>())
+    /// The number of records the header declares. It doesn't iterate the records, so it
+    /// says nothing about whether that many are present.
+    ///
+    /// # Errors
+    /// [`RecordError::InvalidRecordCount`] for a negative count.
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.RecordIterator
+    pub fn record_count(&self) -> Result<u32, RecordError> {
+        let count = i32::from_be_bytes(self.field::<RECORD_COUNT, 4>());
+        u32::try_from(count).map_err(|_| RecordError::InvalidRecordCount {
+            count,
+            magic: self.magic(),
+        })
     }
 }
 

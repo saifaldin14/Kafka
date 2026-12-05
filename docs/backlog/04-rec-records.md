@@ -61,9 +61,10 @@ P0 · M1 · Task · deps: REC-0002 · labels: decoder · ref: clients/src/main/j
 Done when: `delete_horizon_ms` returns None without the flag and the base timestamp with it (test).
 PR: https://github.com/saifaldin14/Kafka/pull/69
 
-### [To Do] REC-0011 Offset fields: base offset, last offset delta, last and next offset with checked arithmetic, record count (negative → InvalidRecord)
+### [Done] REC-0011 Offset fields: base offset, last offset delta, last and next offset with checked arithmetic, record count (negative → InvalidRecord)
 P0 · M1 · Task · deps: REC-0002, TYPE-F02 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java lastOffset, RecordIterator @4.4.0
 Done when: overflowing `base + delta` is a typed error instead of a panic; a negative count fails with Kafka's "Found invalid record count" message.
+PR: https://github.com/saifaldin14/Kafka/pull/70
 
 ### [To Do] REC-0012 Producer fields: producer id (−1 none), producer epoch, base sequence (−1 none), last sequence with Kafka's wraparound at i32::MAX
 P0 · M1 · Task · deps: REC-0002 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java incrementSequence/lastSequence @4.4.0
@@ -479,7 +480,7 @@ Done when: message matches "Batch magic … is not the same as the first batch's
 
 ### [To Do] REC-0104 Rule (client origin): last offset − base offset + 1 > 0, record count > 0, and the two agree, with an invalid-offset signal
 P0 · M2 · Task · deps: REC-0103, REC-0011 · ref: storage/src/main/java/org/apache/kafka/storage/internals/log/LogValidator.java validateBatch @4.4.0
-Done when: the three messages ("invalid offset range", "Invalid reported count", "Inconsistent batch offset range") are tested; other origins skip the rule.
+Done when: the three messages ("invalid offset range", "Invalid reported count", "Inconsistent batch offset range") are tested; other origins skip the rule; the count from offsets is `i64::from(last_offset_delta()) + 1`, which equals Kafka's wrapping `lastOffset - baseOffset + 1` (a delta of `i32::MAX` gives 2³¹ and fails "Inconsistent batch offset range"), not a subtraction of `last_offset()`, whose overflow check would reject a range Kafka accepts (test, from REC-0011).
 
 ### [To Do] REC-0105 Rule (client origin): clients cannot write control batches (invalid-offset signal)
 P0 · M2 · Task · deps: REC-0103 · ref: storage/src/main/java/org/apache/kafka/storage/internals/log/LogValidator.java validateBatch @4.4.0

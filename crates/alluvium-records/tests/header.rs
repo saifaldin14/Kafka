@@ -3,7 +3,7 @@
 use alluvium_protocol::ErrorCode;
 use alluvium_records::{RecordBatch, RecordError};
 use alluvium_types::{
-    CompressionType, LeaderEpoch, ProducerEpoch, ProducerId, Sequence, TimestampType,
+    CompressionType, LeaderEpoch, Offset, ProducerEpoch, ProducerId, Sequence, TimestampType,
 };
 use bytes::{BufMut as _, Bytes, BytesMut};
 
@@ -21,6 +21,75 @@ fn with_attributes_and_base_timestamp(
 
 fn with_attributes(attributes: i16) -> Result<RecordBatch, RecordError> {
     with_attributes_and_base_timestamp(attributes, 0)
+}
+
+/// A magic 2 header with the base offset at 0, last offset delta at 23 and record
+/// count at 57.
+fn with_offsets(base: i64, delta: i32, count: i32) -> Result<RecordBatch, RecordError> {
+    let mut wire = BytesMut::zeroed(61);
+    wire[0..8].copy_from_slice(&base.to_be_bytes());
+    wire[16] = 2;
+    wire[23..27].copy_from_slice(&delta.to_be_bytes());
+    wire[57..61].copy_from_slice(&count.to_be_bytes());
+    RecordBatch::view_header(wire.freeze())
+}
+
+#[test]
+fn last_and_next_offsets_are_checked() -> Result<(), RecordError> {
+    for (base, delta, last, next) in [
+        (10, 5, Some(15), Some(16)),
+        (0, 0, Some(0), Some(1)),
+        (5, -5, Some(0), Some(1)),
+        (i64::MAX - 1, 1, Some(i64::MAX), None),
+        (i64::MAX, 0, Some(i64::MAX), None),
+        (i64::MAX, 1, None, None),
+        (i64::MAX, i32::MAX, None, None),
+        (3, -4, None, None),
+        (0, i32::MIN, None, None),
+    ] {
+        let batch = with_offsets(base, delta, 0)?;
+        let case = format!("base {base} delta {delta}");
+        assert_eq!(batch.last_offset().ok().map(Offset::get), last, "{case}");
+        assert_eq!(batch.next_offset().ok().map(Offset::get), next, "{case}");
+        for error in [batch.last_offset().err(), batch.next_offset().err()]
+            .into_iter()
+            .flatten()
+        {
+            assert!(matches!(error, RecordError::OffsetOverflow(_)), "{case}");
+            assert_eq!(error.error_code(), ErrorCode::InvalidRecord);
+        }
+    }
+    // A negative base offset is reported as such, not as an overflow.
+    let negative = with_offsets(-1, 1, 0)?;
+    assert!(matches!(
+        negative.last_offset(),
+        Err(RecordError::BaseOffset(_))
+    ));
+    assert!(matches!(
+        negative.next_offset(),
+        Err(RecordError::BaseOffset(_))
+    ));
+    Ok(())
+}
+
+#[test]
+fn a_negative_record_count_fails_with_kafkas_message() -> Result<(), RecordError> {
+    for count in [0, 1, i32::MAX] {
+        assert_eq!(
+            with_offsets(0, 0, count)?.record_count()?,
+            count.unsigned_abs()
+        );
+    }
+    for count in [-1, i32::MIN] {
+        let error = with_offsets(0, 0, count)?.record_count().unwrap_err();
+        assert_eq!(error, RecordError::InvalidRecordCount { count, magic: 2 });
+        assert_eq!(
+            error.to_string(),
+            format!("Found invalid record count {count} in magic v2 batch")
+        );
+        assert_eq!(error.error_code(), ErrorCode::InvalidRecord);
+    }
+    Ok(())
 }
 
 #[test]
@@ -152,7 +221,7 @@ fn reads_each_field_from_the_original_allocation() -> Result<(), RecordError> {
         Some(0x1234)
     );
     assert_eq!(batch.base_sequence()?.map(Sequence::get), Some(0x7654_3210));
-    assert_eq!(batch.record_count(), 0x0302_0100);
+    assert_eq!(batch.record_count()?, 0x0302_0100);
     assert!(!format!("{batch:?}").contains("PAYLOAD"));
     Ok(())
 }
