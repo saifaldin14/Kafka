@@ -118,6 +118,8 @@ Layers, bottom to top:
 4. `dev` crates may depend on anything. Nothing except tests may depend on `dev` crates.
 5. Shared code goes down a layer into the crate that owns the concept, never into a "common" crate.
 
+[Proposed ADR-0022](adr/0022-records-reuses-protocol-codecs.md) considers one additional direction, records to protocol, for generated control payloads and wire primitives. It is not an active layer exception.
+
 ## 6. Runtime and concurrency model
 
 Chosen in [ADR-0002](adr/0002-sans-io-state-machines-driven-by-tokio.md).

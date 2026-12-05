@@ -34,3 +34,4 @@ An ADR records a decision that is hard to reverse, crosses crates, deviates from
 | [0019](0019-benchmark-regression-gating.md) | Benchmark regression gating | Accepted |
 | [0020](0020-known-tagged-fields-read-within-their-declared-size.md) | Known tagged fields are read within their declared size | Accepted |
 | [0021](0021-alluvium-internal-api-keys.md) | Alluvium-internal API keys | Accepted |
+| [0022](0022-records-reuses-protocol-codecs.md) | Records reuses protocol codecs | Proposed |
