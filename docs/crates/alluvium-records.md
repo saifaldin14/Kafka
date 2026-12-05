@@ -1,0 +1,33 @@
+# `alluvium-records`: deep dive
+
+## Responsibility and layer
+
+The [layer 0](../architecture.md#4-code-map) crate reads record batch bytes already in memory. Its [header view](../../crates/alluvium-records/src/batch.rs) owns a `Bytes` handle, not a parsed copy. It uses domain newtypes and protocol error codes under [ADR-0022](../adr/0022-records-reuses-protocol-codecs.md). Protocol still treats record bytes as opaque.
+
+## Kafka counterpart
+
+[DefaultRecordBatch](https://github.com/apache/kafka/blob/4.4.0/clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java) defines the offsets and big-endian reads. [Records](https://github.com/apache/kafka/blob/4.4.0/clients/src/main/java/org/apache/kafka/common/record/internal/Records.java) defines the 12-byte prefix excluded from the length field. [ADR-0007](../adr/0007-record-batches-stored-in-wire-format.md) sets the v2-only storage boundary.
+
+## State machines
+
+None. A header field is an absolute read from immutable input, independent of earlier reads.
+
+## Invariants
+
+`RecordBatch::view_header` checks the fixed 61-byte header fits. Every field's end is checked against that bound at compile time. The view keeps the original allocation alive, including when the caller supplied a slice; callers must account for the retained allocation, not just the header. `Debug` reports size, never payload.
+
+## Events, metrics and flight recorder
+
+None. The crate has no driver, I/O or state transitions to record.
+
+## Errors
+
+[`RecordError`](../../crates/alluvium-records/src/error.rs) owns the Kafka code mapping. A short header is corrupt. Typed accessors preserve the original domain error for an invalid offset or identifier; only nullable fields interpret `-1` as absent.
+
+## Tests
+
+`cargo test --locked -p alluvium-records` runs the [hand-built header and boundary tests](../../crates/alluvium-records/tests/header.rs). The [records fuzz target](../../fuzz/fuzz_targets/records_batch.rs) checks all header fields against a sequential cursor. Replay an input with `cargo xtask fuzz records_batch <input>`.
+
+## Debugging
+
+Check what slice the caller supplied and whether its first byte is the batch base offset. The layout view neither locates the header nor validates magic, length, CRC or records. A successful field read is not evidence of a valid batch.

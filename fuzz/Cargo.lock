@@ -17,6 +17,7 @@ version = "0.0.0"
 dependencies = [
  "alluvium-capture",
  "alluvium-protocol",
+ "alluvium-records",
  "alluvium-types",
  "bytes",
  "libfuzzer-sys",
@@ -36,6 +37,16 @@ dependencies = [
 name = "alluvium-protocol"
 version = "0.0.0"
 dependencies = [
+ "alluvium-types",
+ "bytes",
+ "thiserror",
+]
+
+[[package]]
+name = "alluvium-records"
+version = "0.0.0"
+dependencies = [
+ "alluvium-protocol",
  "alluvium-types",
  "bytes",
  "thiserror",

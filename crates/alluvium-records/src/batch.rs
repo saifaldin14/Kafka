@@ -1,0 +1,164 @@
+//! Absolute, big-endian reads from the header of a Kafka `DefaultRecordBatch`.
+
+use std::fmt;
+
+use alluvium_types::{LeaderEpoch, Offset, ProducerEpoch, ProducerId, Sequence};
+use bytes::Bytes;
+
+use crate::RecordError;
+
+// Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch field offsets
+const BASE_OFFSET: usize = 0;
+pub(crate) const LENGTH: usize = 8;
+const LEADER_EPOCH: usize = 12;
+pub(crate) const MAGIC: usize = 16;
+const CRC: usize = 17;
+const ATTRIBUTES: usize = 21;
+const LAST_OFFSET_DELTA: usize = 23;
+const BASE_TIMESTAMP: usize = 27;
+const MAX_TIMESTAMP: usize = 35;
+const PRODUCER_ID: usize = 43;
+const PRODUCER_EPOCH: usize = 51;
+const BASE_SEQUENCE: usize = 53;
+const RECORD_COUNT: usize = 57;
+
+/// Bytes before the region measured by the signed length field: offset and length.
+// Parity: clients/src/main/java/org/apache/kafka/common/record/internal/Records.java@4.4.0 Records.LOG_OVERHEAD
+pub const LOG_OVERHEAD: usize = LEADER_EPOCH;
+/// Bytes through the record count; the first record starts here.
+pub const RECORD_BATCH_OVERHEAD: usize = RECORD_COUNT + size_of::<i32>();
+
+/// The supplied bytes viewed using the v2 header layout; no batch bytes are copied.
+#[derive(Clone)]
+pub struct RecordBatch(Bytes);
+
+impl RecordBatch {
+    /// Interpret the supplied slice as a v2 header and keep its backing allocation alive.
+    /// The caller selects the layout. This checks only the accessible header size, not
+    /// the magic, length field, checksum, or record body.
+    ///
+    /// # Errors
+    /// [`RecordError::ShortHeader`] if the fixed header does not fit.
+    pub fn view_header(bytes: Bytes) -> Result<Self, RecordError> {
+        if bytes.len() < RECORD_BATCH_OVERHEAD {
+            return Err(RecordError::ShortHeader { size: bytes.len() });
+        }
+        Ok(Self(bytes))
+    }
+
+    /// The original wire bytes, without copying or trimming to the length field.
+    pub fn as_bytes(&self) -> &Bytes {
+        &self.0
+    }
+
+    fn field<const OFFSET: usize, const WIDTH: usize>(&self) -> [u8; WIDTH] {
+        const { assert!(OFFSET + WIDTH <= RECORD_BATCH_OVERHEAD) };
+        #[expect(
+            clippy::expect_used,
+            reason = "fixed-width fields fit the checked immutable header"
+        )]
+        *self
+            .0
+            .get(OFFSET..)
+            .and_then(<[u8]>::first_chunk::<WIDTH>)
+            .expect("invariant: the constructor checked the full fixed header")
+    }
+
+    /// The first offset in the batch.
+    ///
+    /// # Errors
+    /// [`RecordError::BaseOffset`] for a negative offset.
+    pub fn base_offset(&self) -> Result<Offset, RecordError> {
+        Ok(Offset::try_from(i64::from_be_bytes(
+            self.field::<BASE_OFFSET, 8>(),
+        ))?)
+    }
+
+    /// Declared length, excluding [`LOG_OVERHEAD`], as written.
+    pub fn declared_length(&self) -> i32 {
+        i32::from_be_bytes(self.field::<LENGTH, 4>())
+    }
+
+    /// The partition leader epoch, or `None` for -1.
+    ///
+    /// # Errors
+    /// [`RecordError::Identifier`] for a negative non-sentinel value.
+    pub fn partition_leader_epoch(&self) -> Result<Option<LeaderEpoch>, RecordError> {
+        Ok(LeaderEpoch::from_wire_nullable(i32::from_be_bytes(
+            self.field::<LEADER_EPOCH, 4>(),
+        ))?)
+    }
+
+    /// The format byte, as written.
+    pub fn magic(&self) -> i8 {
+        i8::from_be_bytes(self.field::<MAGIC, 1>())
+    }
+
+    /// Stored (not computed) CRC32C.
+    pub fn checksum(&self) -> u32 {
+        u32::from_be_bytes(self.field::<CRC, 4>())
+    }
+
+    /// Raw attributes, including reserved bits.
+    pub fn attributes(&self) -> i16 {
+        i16::from_be_bytes(self.field::<ATTRIBUTES, 2>())
+    }
+
+    /// Last offset relative to the base, as written.
+    pub fn last_offset_delta(&self) -> i32 {
+        i32::from_be_bytes(self.field::<LAST_OFFSET_DELTA, 4>())
+    }
+
+    /// Raw base timestamp in milliseconds, including sentinel values.
+    pub fn base_timestamp_ms(&self) -> i64 {
+        i64::from_be_bytes(self.field::<BASE_TIMESTAMP, 8>())
+    }
+
+    /// Raw maximum timestamp in milliseconds, including sentinel values.
+    pub fn max_timestamp_ms(&self) -> i64 {
+        i64::from_be_bytes(self.field::<MAX_TIMESTAMP, 8>())
+    }
+
+    /// The producer ID, or `None` for -1.
+    ///
+    /// # Errors
+    /// [`RecordError::Identifier`] for a negative non-sentinel value.
+    pub fn producer_id(&self) -> Result<Option<ProducerId>, RecordError> {
+        Ok(ProducerId::from_wire_nullable(i64::from_be_bytes(
+            self.field::<PRODUCER_ID, 8>(),
+        ))?)
+    }
+
+    /// The producer epoch, or `None` for -1.
+    ///
+    /// # Errors
+    /// [`RecordError::Identifier`] for a negative non-sentinel value.
+    pub fn producer_epoch(&self) -> Result<Option<ProducerEpoch>, RecordError> {
+        Ok(ProducerEpoch::from_wire_nullable(i16::from_be_bytes(
+            self.field::<PRODUCER_EPOCH, 2>(),
+        ))?)
+    }
+
+    /// The base sequence, or `None` for -1.
+    ///
+    /// # Errors
+    /// [`RecordError::Identifier`] for a negative non-sentinel value.
+    pub fn base_sequence(&self) -> Result<Option<Sequence>, RecordError> {
+        Ok(Sequence::from_wire_nullable(i32::from_be_bytes(
+            self.field::<BASE_SEQUENCE, 4>(),
+        ))?)
+    }
+
+    /// The signed record count as written; does not validate or iterate the records.
+    pub fn record_count(&self) -> i32 {
+        i32::from_be_bytes(self.field::<RECORD_COUNT, 4>())
+    }
+}
+
+impl fmt::Debug for RecordBatch {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RecordBatch")
+            .field("size", &self.0.len())
+            .finish_non_exhaustive()
+    }
+}
