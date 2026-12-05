@@ -12,7 +12,7 @@ Scope: Parse and validate the record batch v2 header: base offset, length, leade
 P0 · M1 · Spike · deps: none · ref: ADR-0009
 Done when: an ADR is accepted that either adds the allow-list entry (with ADR reference) to `xtask check-layers` or chooses another split; docs/architecture.md §5 reflects the decision.
 Owner: @saifaldin14
-Notes: [ADR-0022](../adr/0022-records-reuses-protocol-codecs.md) proposes the one-way edge. Acceptance and the first-use allow-list entry are still outstanding.
+Notes: [ADR-0022](../adr/0022-records-reuses-protocol-codecs.md) proposes adding the one-way allow-list entry on acceptance, without creating an empty records crate.
 
 ### [To Do] REC-0002 Record batch v2 layout constants and a zero-copy `RecordBatch` view over `Bytes` (field offsets 0–61, RECORD_BATCH_OVERHEAD = 61, LOG_OVERHEAD = 12)
 P0 · M1 · Task · deps: REC-0001 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java field offset constants @4.4.0

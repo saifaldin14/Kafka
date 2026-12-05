@@ -19,7 +19,7 @@ Protocol must not depend on records. Its [records field](../../crates/alluvium-p
 
 There is one implementation of each wire primitive and control schema. A consumer building records also builds the protocol crate, including API messages it may not use. No new third-party dependency or runtime is required for the edge itself.
 
-Keep [the layer check](../../xtask/src/check_layers.rs) strict. On acceptance, update architecture §5 and the ADR index. Add the individually cited edge with its first real consumer, not with an empty crate or a dependency the first header accessor doesn't use. Until that entry exists, the checker must still reject an actual records-to-protocol dependency. Retain the existing domain-types permissions when updating their ADR references.
+On acceptance, add the single records-to-protocol entry to [the layer check](../../xtask/src/check_layers.rs), and cite this decision for the existing protocol-to-types entry. An allowed edge need not exist while an endpoint is absent. Once both endpoints are in the workspace, the checker requires an actual dependency. Records must therefore have a real use for protocol when its first code lands; no empty crate or dummy dependency. Add records-to-types when records first needs the domain types directly. No reverse edge is allowed.
 
 ## Alternatives considered
 
