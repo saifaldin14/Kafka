@@ -71,9 +71,10 @@ P0 · M1 · Task · deps: REC-0002 · labels: decoder · ref: clients/src/main/j
 Done when: `last_sequence` and `increment_sequence` match Kafka's formula in a property test; `has_producer_id` is true iff producer id ≥ 0.
 PR: https://github.com/saifaldin14/Kafka/pull/71
 
-### [To Do] REC-0013 Base timestamp, max timestamp and partition leader epoch fields with sentinels NO_TIMESTAMP (−1) and NO_PARTITION_LEADER_EPOCH (−1)
+### [Done] REC-0013 Base timestamp, max timestamp and partition leader epoch fields with sentinels NO_TIMESTAMP (−1) and NO_PARTITION_LEADER_EPOCH (−1)
 P0 · M1 · Task · deps: REC-0002 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/RecordBatch.java NO_TIMESTAMP, NO_PARTITION_LEADER_EPOCH @4.4.0
 Done when: accessors return typed optional values; tests for sentinels.
+PR: https://github.com/saifaldin14/Kafka/pull/72
 
 ### [To Do] REC-0014 Batch `Debug`/`Display` summary (offsets, count, codec, timestamp type, producer fields, CRC) without payload bytes
 P0 · M1 · Task · deps: REC-0011, REC-0012, REC-0006, TYPE-F09 · labels: security
