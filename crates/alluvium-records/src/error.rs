@@ -1,7 +1,7 @@
 //! Record errors and their Kafka response codes.
 
 use alluvium_protocol::ErrorCode;
-use alluvium_types::{IdError, OffsetError};
+use alluvium_types::{IdError, OffsetError, TimeError};
 
 /// Why a batch could not be interpreted. No record payloads are retained.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -84,6 +84,9 @@ pub enum RecordError {
     /// A producer/leader field was neither a valid ID/epoch/sequence nor its sentinel.
     #[error("invalid record batch field: {0}")]
     Identifier(#[from] IdError),
+    /// A timestamp field was negative but not Kafka's `NO_TIMESTAMP` (-1).
+    #[error("invalid record batch timestamp: {0}")]
+    Timestamp(#[from] TimeError),
 }
 
 impl RecordError {
@@ -114,6 +117,9 @@ impl RecordError {
             | Self::OffsetOverflow(_)
             | Self::InvalidRecordCount { .. }
             | Self::Identifier(_) => ErrorCode::InvalidRecord,
+            // The code Kafka's LogValidator uses when it does reject a timestamp.
+            // Parity: storage/src/main/java/org/apache/kafka/storage/internals/log/LogValidator.java@4.4.0 LogValidator.validateTimestamp
+            Self::Timestamp(_) => ErrorCode::InvalidTimestamp,
         }
     }
 }

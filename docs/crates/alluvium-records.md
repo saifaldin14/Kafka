@@ -32,6 +32,8 @@ For a complete frame, `BatchFrame::into_v2` rejects v0/v1 as `UnsupportedMagic` 
 
 `has_producer_id()` is true exactly when the raw producer id is ≥ 0, as Kafka's is, even where `producer_id()` would reject a malformed negative id. `last_sequence()` applies `increment_sequence`, a port of Kafka's `incrementSequence` over Java `int` arithmetic, to the base sequence and the last offset delta; it is `None` without a base sequence. For valid inputs it wraps from `i32::MAX` to 0 like `Sequence::wrapping_add`. A negative delta, which only malformed input has, can make Kafka's formula negative (never -1); Kafka returns that raw, and here it is an `Identifier` error.
 
+`base_timestamp()` and `max_timestamp()` read Kafka's `NO_TIMESTAMP` (-1) as `None` and other values as a `WallTime`. A different negative value is a `Timestamp` error (`INVALID_TIMESTAMP`, the code Kafka's `LogValidator` uses when it rejects a timestamp). Kafka never rejects the header field itself: it validates each record's timestamp (base plus delta), and with the default `log.message.timestamp.before.max.ms` (`Long.MAX_VALUE`) it admits most negative ones; only those below `now - Long.MAX_VALUE` wrap out of its window. Any check that must accept what Kafka accepts reads `base_timestamp_ms()`/`max_timestamp_ms()`, which return the raw field. The partition leader epoch's `NO_PARTITION_LEADER_EPOCH` (-1) is likewise `None`.
+
 ## Tests
 
 `cargo test --locked -p alluvium-records` runs the [hand-built header and boundary tests](../../crates/alluvium-records/tests/header.rs). The [records fuzz target](../../fuzz/fuzz_targets/records_batch.rs) checks all header fields against a sequential cursor. Replay an input with `cargo xtask fuzz records_batch <input>`.

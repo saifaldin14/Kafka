@@ -4,6 +4,7 @@ use std::fmt;
 
 use alluvium_types::{
     CompressionType, LeaderEpoch, Offset, ProducerEpoch, ProducerId, Sequence, TimestampType,
+    WallTime,
 };
 use bytes::Bytes;
 
@@ -207,6 +208,27 @@ impl RecordBatch {
         i64::from_be_bytes(self.field::<MAX_TIMESTAMP, 8>())
     }
 
+    /// The base timestamp, `None` for Kafka's `NO_TIMESTAMP` (-1).
+    ///
+    /// # Errors
+    /// [`RecordError::Timestamp`] for any other negative value. Kafka doesn't reject a
+    /// negative header field: it validates each record's timestamp (base plus delta),
+    /// and its default window admits most negative ones. Code that must accept what
+    /// Kafka accepts reads [`RecordBatch::base_timestamp_ms`].
+    pub fn base_timestamp(&self) -> Result<Option<WallTime>, RecordError> {
+        nullable_timestamp(self.base_timestamp_ms())
+    }
+
+    /// The max timestamp, `None` for Kafka's `NO_TIMESTAMP` (-1).
+    ///
+    /// # Errors
+    /// [`RecordError::Timestamp`] for any other negative value; as for
+    /// [`RecordBatch::base_timestamp`], Kafka doesn't reject the header field, and
+    /// [`RecordBatch::max_timestamp_ms`] reads it raw.
+    pub fn max_timestamp(&self) -> Result<Option<WallTime>, RecordError> {
+        nullable_timestamp(self.max_timestamp_ms())
+    }
+
     /// The producer ID, or `None` for -1.
     ///
     /// # Errors
@@ -274,6 +296,17 @@ impl RecordBatch {
             magic: self.magic(),
         })
     }
+}
+
+// Parity: clients/src/main/java/org/apache/kafka/common/record/internal/RecordBatch.java@4.4.0 RecordBatch.NO_TIMESTAMP
+const NO_TIMESTAMP: i64 = -1;
+
+/// A timestamp field: `None` for `NO_TIMESTAMP`, otherwise a non-negative wall time.
+fn nullable_timestamp(millis: i64) -> Result<Option<WallTime>, RecordError> {
+    if millis == NO_TIMESTAMP {
+        return Ok(None);
+    }
+    Ok(Some(WallTime::try_from(millis)?))
 }
 
 /// `sequence + increment` with Kafka's wraparound from `i32::MAX` to 0, as Kafka computes

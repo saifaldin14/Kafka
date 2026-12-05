@@ -4,6 +4,7 @@ use alluvium_protocol::ErrorCode;
 use alluvium_records::{RecordBatch, RecordError};
 use alluvium_types::{
     CompressionType, LeaderEpoch, Offset, ProducerEpoch, ProducerId, Sequence, TimestampType,
+    WallTime,
 };
 use bytes::{BufMut as _, Bytes, BytesMut};
 
@@ -255,6 +256,63 @@ fn distinguishes_nullable_sentinels_from_invalid_values() -> Result<(), RecordEr
         invalid.base_sequence(),
         Err(RecordError::Identifier(_))
     ));
+    Ok(())
+}
+
+/// A header with the leader epoch at 12 and the base and max timestamps at 27 and 35.
+fn with_epoch_and_timestamps(epoch: i32, base: i64, max: i64) -> Result<RecordBatch, RecordError> {
+    let mut wire = BytesMut::zeroed(61);
+    wire[12..16].copy_from_slice(&epoch.to_be_bytes());
+    wire[27..35].copy_from_slice(&base.to_be_bytes());
+    wire[35..43].copy_from_slice(&max.to_be_bytes());
+    RecordBatch::view_header(wire.freeze())
+}
+
+#[test]
+fn timestamps_and_leader_epoch_read_their_sentinels_as_none() -> Result<(), RecordError> {
+    let absent = with_epoch_and_timestamps(-1, -1, -1)?;
+    assert_eq!(absent.partition_leader_epoch()?, None);
+    assert_eq!(absent.base_timestamp()?, None);
+    assert_eq!(absent.max_timestamp()?, None);
+
+    for millis in [0, 1_700_000_000_000, i64::MAX] {
+        let batch = with_epoch_and_timestamps(0, millis, millis)?;
+        assert_eq!(
+            batch.base_timestamp()?.map(WallTime::as_millis),
+            Some(millis)
+        );
+        assert_eq!(
+            batch.max_timestamp()?.map(WallTime::as_millis),
+            Some(millis)
+        );
+    }
+    for epoch in [0, i32::MAX] {
+        let batch = with_epoch_and_timestamps(epoch, 0, 0)?;
+        assert_eq!(
+            batch.partition_leader_epoch()?.map(LeaderEpoch::get),
+            Some(epoch)
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn other_negative_timestamps_are_errors_but_stay_readable_raw() -> Result<(), RecordError> {
+    for millis in [-2, i64::MIN] {
+        let batch = with_epoch_and_timestamps(0, millis, millis)?;
+        for error in [
+            batch.base_timestamp().unwrap_err(),
+            batch.max_timestamp().unwrap_err(),
+        ] {
+            assert!(matches!(error, RecordError::Timestamp(_)), "{millis}");
+            assert_eq!(error.error_code(), ErrorCode::InvalidTimestamp);
+        }
+        // Kafka doesn't reject the header field itself, so the raw value stays readable.
+        assert_eq!(batch.base_timestamp_ms(), millis);
+        assert_eq!(batch.max_timestamp_ms(), millis);
+    }
+    let epoch = with_epoch_and_timestamps(-2, 0, 0)?.partition_leader_epoch();
+    assert!(matches!(epoch, Err(RecordError::Identifier(_))));
     Ok(())
 }
 

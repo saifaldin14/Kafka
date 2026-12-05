@@ -5,6 +5,7 @@
 use alluvium_records::{BatchFrames, RECORD_BATCH_OVERHEAD, RecordBatch, RecordError};
 use alluvium_types::{
     CompressionType, LeaderEpoch, Offset, ProducerEpoch, ProducerId, Sequence, TimestampType,
+    WallTime,
 };
 use bytes::{Buf, Bytes};
 use libfuzzer_sys::fuzz_target;
@@ -110,7 +111,20 @@ fuzz_target!(|input: &[u8]| {
         batch.delete_horizon_ms(),
         (attributes >> 6 & 1 == 1).then_some(base_timestamp)
     );
-    assert_eq!(batch.max_timestamp_ms(), cursor.get_i64());
+    let max_timestamp = cursor.get_i64();
+    assert_eq!(batch.max_timestamp_ms(), max_timestamp);
+    // -1 is absent, any other negative is rejected, the rest are wall times.
+    let typed = |millis: i64| match millis {
+        -1 => Some(None),
+        m if m < 0 => None,
+        m => Some(Some(m)),
+    };
+    let millis = |t: Option<WallTime>| t.map(WallTime::as_millis);
+    assert_eq!(
+        batch.base_timestamp().ok().map(millis),
+        typed(base_timestamp)
+    );
+    assert_eq!(batch.max_timestamp().ok().map(millis), typed(max_timestamp));
     let producer_id = cursor.get_i64();
     assert_eq!(
         batch.producer_id(),
