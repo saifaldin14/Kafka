@@ -3,7 +3,9 @@
 #![no_main]
 
 use alluvium_records::{BatchFrames, RECORD_BATCH_OVERHEAD, RecordBatch, RecordError};
-use alluvium_types::{CompressionType, LeaderEpoch, Offset, ProducerEpoch, ProducerId, Sequence};
+use alluvium_types::{
+    CompressionType, LeaderEpoch, Offset, ProducerEpoch, ProducerId, Sequence, TimestampType,
+};
 use bytes::{Buf, Bytes};
 use libfuzzer_sys::fuzz_target;
 
@@ -81,8 +83,19 @@ fuzz_target!(|input: &[u8]| {
         batch.compression_type().ok(),
         CompressionType::from_id(codec).ok()
     );
+    assert_eq!(
+        batch.timestamp_type(),
+        TimestampType::from_id(i32::from(attributes >> 3 & 1)).unwrap()
+    );
+    assert_eq!(batch.is_transactional(), attributes >> 4 & 1 == 1);
+    assert_eq!(batch.is_control_batch(), attributes >> 5 & 1 == 1);
     assert_eq!(batch.last_offset_delta(), cursor.get_i32());
-    assert_eq!(batch.base_timestamp_ms(), cursor.get_i64());
+    let base_timestamp = cursor.get_i64();
+    assert_eq!(batch.base_timestamp_ms(), base_timestamp);
+    assert_eq!(
+        batch.delete_horizon_ms(),
+        (attributes >> 6 & 1 == 1).then_some(base_timestamp)
+    );
     assert_eq!(batch.max_timestamp_ms(), cursor.get_i64());
     assert_eq!(
         batch.producer_id(),

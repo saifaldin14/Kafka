@@ -40,22 +40,26 @@ Done when: each id maps to TYPE-F12 `CompressionType`; unknown ids return the ty
 PR: https://github.com/saifaldin14/Kafka/pull/68
 Notes: The live Produce differential needs TEST-F09 (M2), so it moved to REC-0158. What a rewrite does with bits 7–15 belongs to REC-0040, which owns rewrites: Kafka's `setMaxTimestamp` rebuilds the attributes from bits 0–6, so a changed timestamp clears them, and the other rewrites keep them.
 
-### [To Do] REC-0007 Attribute bit 3: timestamp type (CreateTime or LogAppendTime); for LogAppendTime batches every record's timestamp is the batch max timestamp
+### [In Progress] REC-0007 Attribute bit 3: timestamp type (CreateTime or LogAppendTime); for LogAppendTime batches every record's timestamp is the batch max timestamp
 P0 · M1 · Task · deps: REC-0002 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java timestampType, RecordIterator @4.4.0
 Done when: accessor returns TYPE-F12 `TimestampType`; the record-level LogAppendTime rule is tested by REC-0020.
+Owner: @saifaldin14
 Notes: Record iteration is REC-F02's, so the rule's test lives with REC-0020, which applies it.
 
-### [To Do] REC-0008 Attribute bit 4: transactional flag
+### [In Progress] REC-0008 Attribute bit 4: transactional flag
 P0 · M1 · Task · deps: REC-0002 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java TRANSACTIONAL_FLAG_MASK @4.4.0
 Done when: `is_transactional` reads bit 0x10; tests with the bit alone and combined with control.
+Owner: @saifaldin14
 
-### [To Do] REC-0009 Attribute bit 5: control flag
+### [In Progress] REC-0009 Attribute bit 5: control flag
 P0 · M1 · Task · deps: REC-0002 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java CONTROL_FLAG_MASK @4.4.0
 Done when: `is_control_batch` reads bit 0x20; tests.
+Owner: @saifaldin14
 
-### [To Do] REC-0010 Attribute bit 6: delete horizon flag; when set, `delete_horizon_ms` is the base timestamp
+### [In Progress] REC-0010 Attribute bit 6: delete horizon flag; when set, `delete_horizon_ms` is the base timestamp
 P0 · M1 · Task · deps: REC-0002 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java DELETE_HORIZON_FLAG_MASK, deleteHorizonMs @4.4.0
 Done when: `delete_horizon_ms` returns None without the flag and the base timestamp with it (test).
+Owner: @saifaldin14
 
 ### [To Do] REC-0011 Offset fields: base offset, last offset delta, last and next offset with checked arithmetic, record count (negative → InvalidRecord)
 P0 · M1 · Task · deps: REC-0002, TYPE-F02 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java lastOffset, RecordIterator @4.4.0

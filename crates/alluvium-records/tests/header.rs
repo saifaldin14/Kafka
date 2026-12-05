@@ -2,14 +2,76 @@
 
 use alluvium_protocol::ErrorCode;
 use alluvium_records::{RecordBatch, RecordError};
-use alluvium_types::{CompressionType, LeaderEpoch, ProducerEpoch, ProducerId, Sequence};
+use alluvium_types::{
+    CompressionType, LeaderEpoch, ProducerEpoch, ProducerId, Sequence, TimestampType,
+};
 use bytes::{BufMut as _, Bytes, BytesMut};
 
-/// A zeroed 61-byte header with `attributes` at offset 21, the v2 layout's position.
-fn with_attributes(attributes: i16) -> Result<RecordBatch, RecordError> {
+/// A zeroed 61-byte header with `attributes` at offset 21 and the base timestamp at
+/// offset 27, the v2 layout's positions.
+fn with_attributes_and_base_timestamp(
+    attributes: i16,
+    base_timestamp: i64,
+) -> Result<RecordBatch, RecordError> {
     let mut wire = BytesMut::zeroed(61);
     wire[21..23].copy_from_slice(&attributes.to_be_bytes());
+    wire[27..35].copy_from_slice(&base_timestamp.to_be_bytes());
     RecordBatch::view_header(wire.freeze())
+}
+
+fn with_attributes(attributes: i16) -> Result<RecordBatch, RecordError> {
+    with_attributes_and_base_timestamp(attributes, 0)
+}
+
+#[test]
+fn each_flag_reads_its_own_bit_in_every_combination() -> Result<(), RecordError> {
+    // Bits 0–2 and 7–15 clear, then all set: the flags must ignore both.
+    for others in [0x0000_u16, 0xff87] {
+        for flags in 0_u16..16 {
+            let attributes = (others | flags << 3).cast_signed();
+            let batch = with_attributes(attributes)?;
+            let bit = |n: u16| flags & 1 << n != 0;
+            let expected_type = if bit(0) {
+                TimestampType::LogAppendTime
+            } else {
+                TimestampType::CreateTime
+            };
+            assert_eq!(batch.timestamp_type(), expected_type, "{attributes:#06x}");
+            assert_eq!(batch.is_transactional(), bit(1), "{attributes:#06x}");
+            assert_eq!(batch.is_control_batch(), bit(2), "{attributes:#06x}");
+            assert_eq!(
+                batch.delete_horizon_ms().is_some(),
+                bit(3),
+                "{attributes:#06x}"
+            );
+            assert_eq!(batch.attributes(), attributes);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn transactional_and_control_are_independent() -> Result<(), RecordError> {
+    for (attributes, transactional, control) in
+        [(0x10, true, false), (0x20, false, true), (0x30, true, true)]
+    {
+        let batch = with_attributes(attributes)?;
+        assert_eq!(batch.is_transactional(), transactional);
+        assert_eq!(batch.is_control_batch(), control);
+    }
+    Ok(())
+}
+
+#[test]
+fn delete_horizon_is_the_base_timestamp_only_when_flagged() -> Result<(), RecordError> {
+    for base_timestamp in [i64::MIN, -1, 0, 1_700_000_000_000, i64::MAX] {
+        let without = with_attributes_and_base_timestamp(0x00, base_timestamp)?;
+        assert_eq!(without.delete_horizon_ms(), None);
+        let with = with_attributes_and_base_timestamp(0x40, base_timestamp)?;
+        assert_eq!(with.delete_horizon_ms(), Some(base_timestamp));
+        assert_eq!(with.base_timestamp_ms(), base_timestamp);
+    }
+    Ok(())
 }
 
 #[test]
