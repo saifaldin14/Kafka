@@ -487,6 +487,19 @@ mod tests {
     }
 
     #[test]
+    fn runner_pin_matches_the_locked_benchmark_library() {
+        let lock: toml::Table = toml::from_str(include_str!("../../Cargo.lock")).unwrap();
+        let versions: Vec<_> = lock["package"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|p| p["name"].as_str() == Some("gungraun"))
+            .map(|p| p["version"].as_str().unwrap())
+            .collect();
+        assert_eq!(versions, [crate::tools::GUNGRAUN_RUNNER.version]);
+    }
+
+    #[test]
     fn a_summary_gives_the_id_and_callgrind_counts() {
         let summary = json!({
             "group": "types", "function_name": "murmur2", "id": "size_16",
