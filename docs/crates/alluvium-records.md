@@ -36,7 +36,7 @@ For a complete frame, `BatchFrame::into_v2` rejects v0/v1 as `UnsupportedMagic` 
 
 ## Tests
 
-`cargo test --locked -p alluvium-records` runs the [hand-built header and boundary tests](../../crates/alluvium-records/tests/header.rs). The [records fuzz target](../../fuzz/fuzz_targets/records_batch.rs) checks all header fields against a sequential cursor. Replay an input with `cargo xtask fuzz records_batch <input>`.
+`cargo test --locked -p alluvium-records` runs the [hand-built header and boundary tests](../../crates/alluvium-records/tests/header.rs) and the [header property tests](../../crates/alluvium-records/tests/properties.rs). The property tests encode arbitrary headers from the shared boundary strategies (`alluvium_types::strategies`), so every sentinel and extreme is common. They read each field back through framing, cover all 65 536 attribute values exhaustively, and check the documented error for each corrupt length or magic. A failing case persists beside its test file as `tests/<file>.proptest-regressions`; commit it with the fix. The [records fuzz target](../../fuzz/fuzz_targets/records_batch.rs) checks all header fields against a sequential cursor. Replay an input with `cargo xtask fuzz records_batch <input>`.
 
 ## Debugging
 
