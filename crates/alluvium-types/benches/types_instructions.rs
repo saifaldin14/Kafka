@@ -3,11 +3,9 @@
 //!
 //! Ids are `<area>/<operation>/<case>`: the group, the function and the case below.
 #![expect(
-    unused_qualifications,
     missing_docs,
     clippy::disallowed_methods,
-    reason = "gungraun's macros expand to fully qualified paths, undocumented items, and \
-              the benchmark binary's main, which exits with process::exit (ADR-0019)"
+    reason = "gungraun's macros generate undocumented items and a main that calls process::exit (ADR-0019)"
 )]
 
 use std::hint::black_box;

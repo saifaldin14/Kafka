@@ -32,6 +32,17 @@ pub(crate) struct Lockfile {
     registry: BTreeSet<Package>,
 }
 
+impl Lockfile {
+    pub(crate) fn registry_version(&self, name: &str) -> Result<&str, String> {
+        let mut versions = self.registry.iter().filter(|(package, _)| package == name);
+        match (versions.next(), versions.next()) {
+            (Some((_, version)), None) => Ok(version),
+            (None, _) => Err(format!("no locked registry package `{name}`")),
+            _ => Err(format!("multiple locked versions of `{name}`")),
+        }
+    }
+}
+
 /// One difference between two lockfiles.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Change {

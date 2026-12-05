@@ -11,7 +11,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::Value;
@@ -151,8 +151,19 @@ struct Counts {
 /// repository's target directory so unchanged dependencies build once.
 fn measure(dir: &Path, root: &Path, home: &Path) -> Result<BTreeMap<String, Counts>, String> {
     remove_dir(home)?;
-    for (package, target) in gated_targets(dir)? {
-        let status = Command::new(tools::cargo_program())
+    let targets = gated_targets(dir)?;
+    if targets.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    let runner = benchmark_runner(dir, root)?;
+    for (package, target) in targets {
+        let mut cargo = Command::new(tools::cargo_program());
+        if let Some(path) = &runner {
+            cargo.env("GUNGRAUN_RUNNER", path);
+        } else {
+            cargo.env_remove("GUNGRAUN_RUNNER");
+        }
+        let status = cargo
             .args([
                 "bench",
                 "--locked",
@@ -175,6 +186,45 @@ fn measure(dir: &Path, root: &Path, home: &Path) -> Result<BTreeMap<String, Coun
         }
     }
     read_summaries(home)
+}
+
+/// The head uses the verified runner on PATH. When crossing a gungraun upgrade,
+/// install the base's exact runner privately, without replacing the head's binary.
+fn benchmark_runner(dir: &Path, root: &Path) -> Result<Option<PathBuf>, String> {
+    let path = dir.join("Cargo.lock");
+    let lock =
+        crate::deps_diff::parse(&read(&path)?).map_err(|e| format!("{}: {e}", path.display()))?;
+    let version = lock
+        .registry_version("gungraun")
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    if version == GUNGRAUN_RUNNER.version {
+        return Ok(None);
+    }
+    if dir == root {
+        return Err(format!(
+            "locked gungraun {version} does not match runner pin {}",
+            GUNGRAUN_RUNNER.version
+        ));
+    }
+    let prefix = root.join("target/bench/base-runner");
+    let status = Command::new(tools::cargo_program())
+        .args([
+            "install",
+            "--locked",
+            "--version",
+            &format!("={version}"),
+            "--root",
+        ])
+        .arg(&prefix)
+        .arg(GUNGRAUN_RUNNER.name)
+        .status()
+        .map_err(|e| format!("could not install base gungraun-runner {version}: {e}"))?;
+    if !status.success() {
+        return Err(format!(
+            "installing base gungraun-runner {version} failed: {status}"
+        ));
+    }
+    Ok(Some(prefix.join("bin").join(GUNGRAUN_RUNNER.name)))
 }
 
 /// The workspace's gated bench targets, as `(package, target)`.
@@ -488,15 +538,8 @@ mod tests {
 
     #[test]
     fn runner_pin_matches_the_locked_benchmark_library() {
-        let lock: toml::Table = toml::from_str(include_str!("../../Cargo.lock")).unwrap();
-        let versions: Vec<_> = lock["package"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|p| p["name"].as_str() == Some("gungraun"))
-            .map(|p| p["version"].as_str().unwrap())
-            .collect();
-        assert_eq!(versions, [crate::tools::GUNGRAUN_RUNNER.version]);
+        let root = crate::repo_root();
+        assert_eq!(super::benchmark_runner(&root, &root), Ok(None));
     }
 
     #[test]

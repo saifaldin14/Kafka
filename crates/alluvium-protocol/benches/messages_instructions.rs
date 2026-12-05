@@ -7,11 +7,9 @@
 //! codecs into the primitives' binary would shift how those are inlined, and their
 //! counts, with every change to the generator.
 #![expect(
-    unused_qualifications,
     missing_docs,
     clippy::disallowed_methods,
-    reason = "gungraun's macros expand to fully qualified paths, undocumented items, and \
-              the benchmark binary's main, which exits with process::exit (ADR-0019)"
+    reason = "gungraun's macros generate undocumented items and a main that calls process::exit (ADR-0019)"
 )]
 
 use std::hint::black_box;

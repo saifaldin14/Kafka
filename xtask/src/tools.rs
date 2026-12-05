@@ -127,7 +127,7 @@ pub(crate) const CARGO_FUZZ: Tool = Tool {
 /// version must equal the `gungraun` dev-dependency's.
 pub(crate) const GUNGRAUN_RUNNER: Tool = Tool {
     name: "gungraun-runner",
-    version: "0.20.0",
+    version: "0.20.1",
     invocation: Invocation::Binary("gungraun-runner"),
     source: Source::Crate,
     version_output: VersionOutput::NameThenVersion,
