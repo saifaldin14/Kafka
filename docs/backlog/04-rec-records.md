@@ -76,10 +76,10 @@ P0 · M1 · Task · deps: REC-0002 · labels: decoder · ref: clients/src/main/j
 Done when: accessors return typed optional values; tests for sentinels.
 PR: https://github.com/saifaldin14/Kafka/pull/72
 
-### [In Progress] REC-0014 Batch `Debug`/`Display` summary (offsets, count, codec, timestamp type, producer fields, CRC) without payload bytes
+### [Done] REC-0014 Batch `Debug`/`Display` summary (offsets, count, codec, timestamp type, producer fields, CRC) without payload bytes
 P0 · M1 · Task · deps: REC-0011, REC-0012, REC-0006, TYPE-F09 · labels: security
 Done when: output contains no record bytes (test); format used by dump tools and logs.
-Owner: @saifaldin14
+PR: https://github.com/saifaldin14/Kafka/pull/73
 
 ### [To Do] REC-0015 Property tests: arbitrary header values encode → parse identically; corrupted length or magic produces the documented errors
 P0 · M1 · Task · deps: REC-0004, REC-0005, REC-0006, REC-0008, REC-0009, REC-0010, REC-0012, REC-0011, REC-0013, TEST-F16 · labels: test
