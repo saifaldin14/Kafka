@@ -131,7 +131,7 @@ Part of the `alluvium` binary. Each prints human-readable output by default, and
 | `alluvium check-config <file>` | Validate config and print effective values with sources | none |
 | `alluvium debug-bundle` | Collect redacted config, versions, metrics snapshot, flight recorders and log-dir listing for a bug report | none |
 
-On-disk formats are documented in `docs/formats/` (created with storage in M2) precisely enough to decode with a hex dump.
+On-disk formats are documented in `docs/formats/` precisely enough to decode with a hex dump. It starts with the [record batch](../formats/record-batch-v2.md), which is stored as it arrives on the wire; storage adds its segment and index formats in M2.
 
 ## Reproduction
 
