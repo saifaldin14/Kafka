@@ -14,10 +14,11 @@ Done when: an ADR is accepted that either adds the allow-list entry (with ADR re
 PR: https://github.com/saifaldin14/Kafka/pull/63
 Notes: [ADR-0022](../adr/0022-records-reuses-protocol-codecs.md) permits the one-way edge without an empty crate; the first header decoder uses the existing protocol error codes.
 
-### [In Progress] REC-0002 Record batch v2 layout constants and a zero-copy `RecordBatch` view over `Bytes` (field offsets 0–61, RECORD_BATCH_OVERHEAD = 61, LOG_OVERHEAD = 12)
+### [In Review] REC-0002 Record batch v2 layout constants and a zero-copy `RecordBatch` view over `Bytes` (field offsets 0–61, RECORD_BATCH_OVERHEAD = 61, LOG_OVERHEAD = 12)
 P0 · M1 · Task · deps: REC-0001 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java field offset constants @4.4.0
 Done when: accessors read big-endian fields on demand without copying and return TYPE newtypes (`Offset`, `LeaderEpoch`, `ProducerId`, `ProducerEpoch`, `Sequence`); unit tests on a hand-built header; module docs cite DefaultRecordBatch.
 Owner: @saifaldin14
+PR: https://github.com/saifaldin14/Kafka/pull/64
 
 ### [To Do] REC-0003 Batch framing over a records buffer: size < 14 or > max size → CorruptRecord, magic outside 0–2 → CorruptRecord, a truncated trailing batch returned as a partial tail
 P0 · M1 · Task · deps: REC-0002 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/ByteBufferLogInputStream.java nextBatch/nextBatchSize @4.4.0
