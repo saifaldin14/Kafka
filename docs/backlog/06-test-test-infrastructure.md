@@ -437,11 +437,11 @@ Done when: An accepted ADR "Benchmark regression gating" picks the method, the r
 P1 · M1 · Task · deps: TEST-0095 · labels: perf
 Done when: Thresholds live in `benches/thresholds.toml` (default plus per-benchmark overrides with a reason); a planted slowdown fails the job with the benchmark name and both results; the comparison is written to the job summary.
 
-### [In Progress] TEST-0132 Keep the benchmark gate usable across a gungraun version update
+### [Done] TEST-0132 Keep the benchmark gate usable across a gungraun version update
 P1 · M1 · Bug · deps: TEST-0096 · labels: perf, test · ref: ADR-0019
 Done when: the runner pin is checked against the resolved library and the CI benchmark job compares both revisions with their matching runners, without changing the regression thresholds.
-Owner: @saifaldin14
 PR: https://github.com/saifaldin14/Kafka/pull/62
+Notes: The [Linux benchmark job](https://github.com/saifaldin14/Kafka/actions/runs/47524475322/job/145687871453) passed with the 0.20.0 base and 0.20.1 head, using the original thresholds.
 
 ### [To Do] TEST-0097 Benchmark history: store main-branch results per commit (as the ADR decides) and plot trends per benchmark
 P2 · M2 · Task · deps: TEST-0096 · labels: perf

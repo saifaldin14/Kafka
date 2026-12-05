@@ -1,6 +1,6 @@
 # ADR-0016: Layer 0 crates may depend on alluvium-types
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0022](0022-records-reuses-protocol-codecs.md)
 - **Date:** 2026-11-22
 
 ## Context
