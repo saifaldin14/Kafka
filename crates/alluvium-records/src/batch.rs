@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use alluvium_types::{LeaderEpoch, Offset, ProducerEpoch, ProducerId, Sequence};
+use alluvium_types::{CompressionType, LeaderEpoch, Offset, ProducerEpoch, ProducerId, Sequence};
 use bytes::Bytes;
 
 use crate::RecordError;
@@ -27,6 +27,9 @@ const RECORD_COUNT: usize = 57;
 pub const LOG_OVERHEAD: usize = LEADER_EPOCH;
 /// Bytes through the record count; the first record starts here.
 pub const RECORD_BATCH_OVERHEAD: usize = RECORD_COUNT + size_of::<i32>();
+
+// Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.COMPRESSION_CODEC_MASK
+const COMPRESSION_CODEC_MASK: u8 = 0x07;
 
 /// The supplied bytes viewed using the v2 header layout; no batch bytes are copied.
 #[derive(Clone)]
@@ -105,9 +108,21 @@ impl RecordBatch {
         u32::from_be_bytes(self.field::<CRC, 4>())
     }
 
-    /// Raw attributes, including reserved bits.
+    /// Raw attributes, including the reserved bits 7–15, exactly as written.
     pub fn attributes(&self) -> i16 {
         i16::from_be_bytes(self.field::<ATTRIBUTES, 2>())
+    }
+
+    /// The codec in attribute bits 0–2. Every other bit is ignored here.
+    ///
+    /// # Errors
+    /// [`RecordError::UnknownCompressionCodec`] for ids 5 to 7.
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.compressionType
+    pub fn compression_type(&self) -> Result<CompressionType, RecordError> {
+        let [_, low] = self.field::<ATTRIBUTES, 2>();
+        let id = (low & COMPRESSION_CODEC_MASK).cast_signed();
+        // `from_id` fails only for an unknown id, which the typed error carries.
+        CompressionType::from_id(id).map_err(|_| RecordError::UnknownCompressionCodec { id })
     }
 
     /// Last offset relative to the base, as written.

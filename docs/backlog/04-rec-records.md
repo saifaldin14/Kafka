@@ -34,13 +34,16 @@ P0 · M1 · Task · deps: REC-0003 · labels: decoder · ref: clients/src/main/j
 Done when: message equals Kafka's "Record batch is corrupt (the size … is smaller than the minimum allowed overhead 61)"; boundary tests at 60 and 61.
 PR: https://github.com/saifaldin14/Kafka/pull/67
 
-### [To Do] REC-0006 Attribute bits 0–2: compression codec id (0 none, 1 gzip, 2 snappy, 3 lz4, 4 zstd); ids 5–7 are `UnknownCompressionCodec`; bits 7–15 ignored and preserved
+### [In Progress] REC-0006 Attribute bits 0–2: compression codec id (0 none, 1 gzip, 2 snappy, 3 lz4, 4 zstd); ids 5–7 are `UnknownCompressionCodec`; bits 7–15 ignored and preserved
 P0 · M1 · Task · deps: REC-0002, TYPE-F12 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java COMPRESSION_CODEC_MASK; clients/src/main/java/org/apache/kafka/common/record/internal/CompressionType.java forId @4.4.0
-Done when: each id maps to TYPE-F12 `CompressionType`; unknown ids return the typed error and the Kafka error code for it is pinned by a differential test against Kafka 4.4.0 Produce; unused bits survive rewrites byte for byte.
+Done when: each id maps to TYPE-F12 `CompressionType`; unknown ids return the typed error with the Kafka error code traced from the 4.4.0 Produce path (REC-0158 confirms it against a live broker); the raw attributes keep all 16 bits, whatever the codec.
+Owner: @saifaldin14
+Notes: The live Produce differential needs TEST-F09 (M2), so it moved to REC-0158. What a rewrite does with bits 7–15 belongs to REC-0040, which owns rewrites: Kafka's `setMaxTimestamp` rebuilds the attributes from bits 0–6, so a changed timestamp clears them, and the other rewrites keep them.
 
 ### [To Do] REC-0007 Attribute bit 3: timestamp type (CreateTime or LogAppendTime); for LogAppendTime batches every record's timestamp is the batch max timestamp
 P0 · M1 · Task · deps: REC-0002 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java timestampType, RecordIterator @4.4.0
-Done when: accessor returns TYPE-F12 `TimestampType`; record iteration applies the LogAppendTime rule (test).
+Done when: accessor returns TYPE-F12 `TimestampType`; the record-level LogAppendTime rule is tested by REC-0020.
+Notes: Record iteration is REC-F02's, so the rule's test lives with REC-0020, which applies it.
 
 ### [To Do] REC-0008 Attribute bit 4: transactional flag
 P0 · M1 · Task · deps: REC-0002 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java TRANSACTIONAL_FLAG_MASK @4.4.0
@@ -184,7 +187,7 @@ Done when: an empty builder produces no batch; LogAppendTime mode sets max times
 
 ### [To Do] REC-0040 In-place header rewrite for offset assignment: set last offset (rewrites base offset), set partition leader epoch (not CRC-covered), set max timestamp and timestamp type with CRC recompute only when they change
 P0 · M1 · Task · deps: REC-0035 · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java setLastOffset/setPartitionLeaderEpoch/setMaxTimestamp @4.4.0
-Done when: operates on `BytesMut` (copy-on-write from `Bytes` documented); the CRC is valid after every rewrite; an unchanged timestamp leaves the CRC bytes untouched (test).
+Done when: operates on `BytesMut` (copy-on-write from `Bytes` documented); the CRC is valid after every rewrite; an unchanged timestamp leaves the CRC bytes untouched (test); attribute bits 7–15 survive `set_last_offset`, `set_partition_leader_epoch` and an unchanged timestamp byte for byte, while a rewrite that changes the max timestamp or timestamp type writes them as zero, as Kafka's `setMaxTimestamp` does (tests, from REC-0006).
 
 ### [To Do] REC-0041 Compression stage: records encoded into an uncompressed buffer and compressed at build by the configured codec
 P0 · M1 · Task · deps: REC-0039
@@ -661,6 +664,10 @@ Done when: ported tests carry attribution and pass.
 ### [To Do] REC-0149 Differential malformed-input corpus: crafted invalid batches decoded by Kafka and Alluvium yield the same error class
 P2 · M1 · Task · deps: REC-0136, REC-0077 · labels: test
 Done when: a committed corpus of at least 50 malformed batches agrees on accept/reject and error class.
+
+### [To Do] REC-0158 Differential: a Produce whose batch names compression id 5, 6 or 7 gets the same partition error from Alluvium as from Kafka 4.4.0, for a version before 7 and one from 7
+P1 · M2 · Task · deps: TEST-F09 · labels: test · ref: core/src/main/scala/kafka/server/KafkaApis.scala handleProduceRequest; storage/src/main/java/org/apache/kafka/storage/internals/log/UnifiedLog.java analyzeAndValidateRecords @4.4.0
+Done when: the differential test passes for each unknown id at Produce v6 and v13, confirming the UNKNOWN_SERVER_ERROR that REC-0006 traced from the source, or the mapping is corrected.
 
 ## [To Do] REC-F15 Record performance
 P2 · M2 · Feature · deps: REC-F04, TEST-F11
