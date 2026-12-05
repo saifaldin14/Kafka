@@ -68,6 +68,19 @@ pub enum RecordError {
     /// The required base offset was not representable as an `Offset`.
     #[error("invalid record batch base offset: {0}")]
     BaseOffset(#[from] OffsetError),
+    /// The last or next offset, derived from the base offset, is outside `[0, i64::MAX]`.
+    /// Kafka computes these with wrapping `long` arithmetic and has no such error.
+    #[error("record batch offset out of range: {0}")]
+    OffsetOverflow(OffsetError),
+    /// The header declares a negative number of records.
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.RecordIterator
+    #[error("Found invalid record count {count} in magic v{magic} batch")]
+    InvalidRecordCount {
+        /// The count as written.
+        count: i32,
+        /// The batch's magic byte, which Kafka's message names.
+        magic: i8,
+    },
     /// A producer/leader field was neither a valid ID/epoch/sequence nor its sentinel.
     #[error("invalid record batch field: {0}")]
     Identifier(#[from] IdError),
@@ -91,9 +104,16 @@ impl RecordError {
             // Parity: storage/src/main/java/org/apache/kafka/storage/internals/log/UnifiedLog.java@4.4.0 UnifiedLog.analyzeAndValidateRecords
             Self::UnknownCompressionCodec { .. } => ErrorCode::UnknownServerError,
             // Parity: clients/src/main/java/org/apache/kafka/common/requests/ProduceRequest.java@4.4.0 ProduceRequest.validateRecords
-            Self::UnsupportedMagic { .. } | Self::BaseOffset(_) | Self::Identifier(_) => {
-                ErrorCode::InvalidRecord
-            }
+            // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.RecordIterator
+            // Offsets out of range are grouped with the other invalid header fields. Kafka
+            // wraps instead of raising this; its nearest check, the client offset-range rule,
+            // throws InvalidRecordException.
+            // Parity: storage/src/main/java/org/apache/kafka/storage/internals/log/LogValidator.java@4.4.0 LogValidator.validateBatch
+            Self::UnsupportedMagic { .. }
+            | Self::BaseOffset(_)
+            | Self::OffsetOverflow(_)
+            | Self::InvalidRecordCount { .. }
+            | Self::Identifier(_) => ErrorCode::InvalidRecord,
         }
     }
 }
