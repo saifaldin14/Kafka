@@ -8,10 +8,9 @@ Record batch v2 parsing, building, CRC32C, the four compression codecs with Kafk
 P0 · M1 · Feature · deps: TYPE-F02, PROTO-F03
 Scope: Parse and validate the record batch v2 header: base offset, length, leader epoch, magic, CRC, attributes, last offset delta, timestamps, producer fields, record count.
 
-### [In Review] REC-0001 Spike: allow `alluvium-records` to depend on `alluvium-protocol` (both layer 0) for wire primitives and generated control-record schemas
+### [Done] REC-0001 Spike: allow `alluvium-records` to depend on `alluvium-protocol` (both layer 0) for wire primitives and generated control-record schemas
 P0 · M1 · Spike · deps: none · ref: ADR-0009
 Done when: an ADR is accepted that either adds the allow-list entry (with ADR reference) to `xtask check-layers` or chooses another split; docs/architecture.md §5 reflects the decision.
-Owner: @saifaldin14
 PR: https://github.com/saifaldin14/Kafka/pull/63
 Notes: [ADR-0022](../adr/0022-records-reuses-protocol-codecs.md) permits the one-way edge without an empty crate; the first header decoder uses the existing protocol error codes.
 
