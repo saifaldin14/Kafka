@@ -66,10 +66,10 @@ P0 · M1 · Task · deps: REC-0002, TYPE-F02 · labels: decoder · ref: clients/
 Done when: overflowing `base + delta` is a typed error instead of a panic; a negative count fails with Kafka's "Found invalid record count" message.
 PR: https://github.com/saifaldin14/Kafka/pull/70
 
-### [In Progress] REC-0012 Producer fields: producer id (−1 none), producer epoch, base sequence (−1 none), last sequence with Kafka's wraparound at i32::MAX
+### [Done] REC-0012 Producer fields: producer id (−1 none), producer epoch, base sequence (−1 none), last sequence with Kafka's wraparound at i32::MAX
 P0 · M1 · Task · deps: REC-0002 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java incrementSequence/lastSequence @4.4.0
 Done when: `last_sequence` and `increment_sequence` match Kafka's formula in a property test; `has_producer_id` is true iff producer id ≥ 0.
-Owner: @saifaldin14
+PR: https://github.com/saifaldin14/Kafka/pull/71
 
 ### [To Do] REC-0013 Base timestamp, max timestamp and partition leader epoch fields with sentinels NO_TIMESTAMP (−1) and NO_PARTITION_LEADER_EPOCH (−1)
 P0 · M1 · Task · deps: REC-0002 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/RecordBatch.java NO_TIMESTAMP, NO_PARTITION_LEADER_EPOCH @4.4.0
