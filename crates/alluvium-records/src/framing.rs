@@ -11,7 +11,7 @@ use crate::{LOG_OVERHEAD, RecordBatch, RecordError};
 
 // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/LegacyRecord.java@4.4.0 LegacyRecord.RECORD_OVERHEAD_V0
 pub(crate) const MIN_RECORD_SIZE: i32 = 14;
-const V2_MAGIC: i8 = 2;
+pub(crate) const V2_MAGIC: i8 = 2;
 
 /// One complete batch in its original allocation. Only length and magic are checked.
 #[derive(Clone)]

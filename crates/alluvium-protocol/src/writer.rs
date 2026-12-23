@@ -290,6 +290,12 @@ impl Writer {
         EncodedFrame { segments, len }
     }
 
+    /// Bytes as they are, for a format that writes a length these methods have no writer
+    /// for, such as a record's zigzag varints.
+    pub fn write_slice(&mut self, bytes: &[u8]) {
+        self.put_slice(bytes);
+    }
+
     /// An `int8`.
     pub fn write_i8(&mut self, value: i8) {
         self.put_slice(&value.to_be_bytes());

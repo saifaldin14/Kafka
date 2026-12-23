@@ -1,17 +1,19 @@
 //! Kafka record batches: zero-copy stream framing, a fixed header view in the magic 2
-//! layout, CRC validation, lazy iteration over a batch's records, and in-place header
-//! rewrites.
+//! layout, CRC validation, lazy iteration over a batch's records, in-place header rewrites,
+//! and a batch builder.
 //!
 //! Layer: 0. The codec does no I/O. It uses `alluvium-types` for field values and
 //! `alluvium-protocol` for Kafka error codes ([ADR-0022](../../../docs/adr/0022-records-reuses-protocol-codecs.md)).
 //!
 //! Kafka counterpart: `clients/.../common/record/internal/DefaultRecordBatch.java` and
-//! `DefaultRecord.java` at 4.4.0. [`RecordBatch::view_header`] checks that every fixed field is accessible,
+//! `DefaultRecord.java`, and `MemoryRecordsBuilder.java`, at 4.4.0. [`RecordBatch::view_header`] checks that every fixed field is accessible,
 //! not that the input is a valid frame, has a valid CRC, or contains valid records.
 #![deny(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
 
 mod batch;
+mod builder;
 mod checksum;
+mod compression;
 mod error;
 mod framing;
 mod record;
@@ -19,8 +21,11 @@ mod record_iter;
 mod rewrite;
 
 pub use batch::{LOG_OVERHEAD, RECORD_BATCH_OVERHEAD, RecordBatch, increment_sequence};
+pub use builder::{
+    BatchBuilder, BatchOptions, BatchProducer, BatchTimestamps, NewHeader, NewRecord,
+};
 pub use checksum::{crc32c, crc32c_append};
-pub use error::RecordError;
+pub use error::{BuildError, RecordError};
 pub use framing::{BatchFrame, BatchFrames};
 pub use record::{
     PartialRecord, Payload, Record, RecordHeader, RecordHeaderIter, RecordHeaders, SkippedPayload,
