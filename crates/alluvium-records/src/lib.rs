@@ -1,5 +1,6 @@
 //! Kafka record batches: zero-copy stream framing, a fixed header view in the magic 2
-//! layout, and lazy iteration over a batch's records.
+//! layout, CRC validation, lazy iteration over a batch's records, and in-place header
+//! rewrites.
 //!
 //! Layer: 0. The codec does no I/O. It uses `alluvium-types` for field values and
 //! `alluvium-protocol` for Kafka error codes ([ADR-0022](../../../docs/adr/0022-records-reuses-protocol-codecs.md)).
@@ -10,15 +11,19 @@
 #![deny(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
 
 mod batch;
+mod checksum;
 mod error;
 mod framing;
 mod record;
 mod record_iter;
+mod rewrite;
 
 pub use batch::{LOG_OVERHEAD, RECORD_BATCH_OVERHEAD, RecordBatch, increment_sequence};
+pub use checksum::{crc32c, crc32c_append};
 pub use error::RecordError;
 pub use framing::{BatchFrame, BatchFrames};
 pub use record::{
     PartialRecord, Payload, Record, RecordHeader, RecordHeaderIter, RecordHeaders, SkippedPayload,
 };
 pub use record_iter::RecordIter;
+pub use rewrite::RecordBatchMut;

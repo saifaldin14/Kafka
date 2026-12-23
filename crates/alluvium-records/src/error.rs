@@ -58,6 +58,17 @@ pub enum RecordError {
         /// Total batch size, including the log prefix.
         size: usize,
     },
+    /// The stored CRC isn't the CRC of the batch's bytes.
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.ensureValid
+    #[error("Record is corrupt (stored crc = {stored}, computed crc = {computed})")]
+    CorruptRecord {
+        /// The batch's base offset as written; the CRC doesn't cover it.
+        base_offset: i64,
+        /// The CRC field.
+        stored: u32,
+        /// The CRC of the bytes after it.
+        computed: u32,
+    },
     /// Attribute bits 0–2 name no codec (ids 5 to 7).
     // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/CompressionType.java@4.4.0 CompressionType.forId
     #[error("Unknown compression type id: {id}")]
@@ -164,6 +175,7 @@ impl RecordError {
         match self {
             Self::ShortHeader { .. }
             | Self::BatchTooSmall { .. }
+            | Self::CorruptRecord { .. }
             | Self::RecordSizeTooSmall { .. }
             | Self::RecordSizeTooLarge { .. }
             | Self::InvalidMagic { .. } => ErrorCode::CorruptMessage,

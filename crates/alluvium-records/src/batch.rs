@@ -9,19 +9,20 @@ use alluvium_types::{
 };
 use bytes::Bytes;
 
+use crate::checksum::crc32c;
 use crate::record::{BatchBase, Payload, SkippedPayload};
 use crate::{RecordError, RecordIter};
 
 // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch field offsets
-const BASE_OFFSET: usize = 0;
+pub(crate) const BASE_OFFSET: usize = 0;
 pub(crate) const LENGTH: usize = 8;
-const LEADER_EPOCH: usize = 12;
+pub(crate) const LEADER_EPOCH: usize = 12;
 pub(crate) const MAGIC: usize = 16;
-const CRC: usize = 17;
-const ATTRIBUTES: usize = 21;
-const LAST_OFFSET_DELTA: usize = 23;
+pub(crate) const CRC: usize = 17;
+pub(crate) const ATTRIBUTES: usize = 21;
+pub(crate) const LAST_OFFSET_DELTA: usize = 23;
 const BASE_TIMESTAMP: usize = 27;
-const MAX_TIMESTAMP: usize = 35;
+pub(crate) const MAX_TIMESTAMP: usize = 35;
 const PRODUCER_ID: usize = 43;
 const PRODUCER_EPOCH: usize = 51;
 const BASE_SEQUENCE: usize = 53;
@@ -36,10 +37,58 @@ pub const RECORD_BATCH_OVERHEAD: usize = RECORD_COUNT + size_of::<i32>();
 // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch attribute masks
 // Every mask is in the low byte; bits 7–15 are reserved.
 const COMPRESSION_CODEC_MASK: u8 = 0x07;
-const TIMESTAMP_TYPE_MASK: u8 = 0x08;
+pub(crate) const TIMESTAMP_TYPE_MASK: u8 = 0x08;
 const TRANSACTIONAL_FLAG_MASK: u8 = 0x10;
 const CONTROL_FLAG_MASK: u8 = 0x20;
 const DELETE_HORIZON_FLAG_MASK: u8 = 0x40;
+/// Bits 0–6.
+pub(crate) const DEFINED_ATTRIBUTES_MASK: u8 = 0x7f;
+
+/// The `WIDTH` bytes at `OFFSET` of a batch, which holds at least the fixed header.
+pub(crate) fn get_field<const OFFSET: usize, const WIDTH: usize>(batch: &[u8]) -> [u8; WIDTH] {
+    const { assert!(OFFSET + WIDTH <= RECORD_BATCH_OVERHEAD) };
+    #[expect(
+        clippy::expect_used,
+        reason = "fixed-width fields fit the checked header"
+    )]
+    *batch
+        .get(OFFSET..)
+        .and_then(<[u8]>::first_chunk::<WIDTH>)
+        .expect("invariant: a batch holds the full fixed header")
+}
+
+/// Writes the field [`get_field`] reads.
+pub(crate) fn put_field<const OFFSET: usize, const WIDTH: usize>(
+    batch: &mut [u8],
+    value: [u8; WIDTH],
+) {
+    const { assert!(OFFSET + WIDTH <= RECORD_BATCH_OVERHEAD) };
+    #[expect(
+        clippy::expect_used,
+        reason = "fixed-width fields fit the checked header"
+    )]
+    let field = batch
+        .get_mut(OFFSET..)
+        .and_then(<[u8]>::first_chunk_mut::<WIDTH>)
+        .expect("invariant: a batch holds the full fixed header");
+    *field = value;
+}
+
+/// The codec the low attribute byte names.
+pub(crate) fn codec(attributes: u8) -> Result<CompressionType, RecordError> {
+    let id = (attributes & COMPRESSION_CODEC_MASK).cast_signed();
+    // `from_id` fails only for an unknown id, which the typed error carries.
+    CompressionType::from_id(id).map_err(|_| RecordError::UnknownCompressionCodec { id })
+}
+
+/// The timestamp type in the low attribute byte.
+pub(crate) fn timestamp_type(attributes: u8) -> TimestampType {
+    if attributes & TIMESTAMP_TYPE_MASK == 0 {
+        TimestampType::CreateTime
+    } else {
+        TimestampType::LogAppendTime
+    }
+}
 
 /// The supplied bytes viewed using the v2 header layout; no batch bytes are copied.
 #[derive(Clone)]
@@ -65,22 +114,23 @@ impl RecordBatch {
         Ok(Self(bytes))
     }
 
+    /// A batch over bytes already known to hold the fixed header.
+    pub(crate) fn from_checked(bytes: Bytes) -> Self {
+        debug_assert!(bytes.len() >= RECORD_BATCH_OVERHEAD);
+        Self(bytes)
+    }
+
+    pub(crate) fn into_bytes(self) -> Bytes {
+        self.0
+    }
+
     /// The original wire bytes, without copying or trimming to the length field.
     pub fn as_bytes(&self) -> &Bytes {
         &self.0
     }
 
     fn field<const OFFSET: usize, const WIDTH: usize>(&self) -> [u8; WIDTH] {
-        const { assert!(OFFSET + WIDTH <= RECORD_BATCH_OVERHEAD) };
-        #[expect(
-            clippy::expect_used,
-            reason = "fixed-width fields fit the checked immutable header"
-        )]
-        *self
-            .0
-            .get(OFFSET..)
-            .and_then(<[u8]>::first_chunk::<WIDTH>)
-            .expect("invariant: the constructor checked the full fixed header")
+        get_field::<OFFSET, WIDTH>(&self.0)
     }
 
     /// The first offset in the batch.
@@ -118,6 +168,44 @@ impl RecordBatch {
         u32::from_be_bytes(self.field::<CRC, 4>())
     }
 
+    /// The CRC-32C of every byte after the CRC field, to the end of the view: what the
+    /// stored CRC must equal.
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.computeChecksum
+    fn compute_checksum(&self) -> u32 {
+        crc32c(self.0.get(ATTRIBUTES..).unwrap_or_default())
+    }
+
+    /// Whether [`RecordBatch::ensure_valid`] succeeds.
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.isValid
+    pub fn is_valid(&self) -> bool {
+        self.ensure_valid().is_ok()
+    }
+
+    /// Checks the declared size against the fixed header and the stored CRC against the
+    /// bytes. It reads the whole batch, but says nothing about whether the records inside
+    /// are well formed. The base offset, length, leader epoch and magic aren't covered.
+    ///
+    /// # Errors
+    /// [`RecordError::BatchTooSmall`] or [`RecordError::CorruptRecord`].
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.ensureValid
+    pub fn ensure_valid(&self) -> Result<(), RecordError> {
+        // A negative size, possible only in a view that was never framed, counts as 0.
+        let size = usize::try_from(self.declared_length())
+            .map_or(0, |length| length.saturating_add(LOG_OVERHEAD));
+        if size < RECORD_BATCH_OVERHEAD {
+            return Err(RecordError::BatchTooSmall { size });
+        }
+        let (stored, computed) = (self.checksum(), self.compute_checksum());
+        if stored != computed {
+            return Err(RecordError::CorruptRecord {
+                base_offset: i64::from_be_bytes(self.field::<BASE_OFFSET, 8>()),
+                stored,
+                computed,
+            });
+        }
+        Ok(())
+    }
+
     /// Raw attributes, including the reserved bits 7–15, exactly as written.
     pub fn attributes(&self) -> i16 {
         i16::from_be_bytes(self.field::<ATTRIBUTES, 2>())
@@ -135,20 +223,14 @@ impl RecordBatch {
     /// [`RecordError::UnknownCompressionCodec`] for ids 5 to 7.
     // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.compressionType
     pub fn compression_type(&self) -> Result<CompressionType, RecordError> {
-        let id = (self.attribute_bits() & COMPRESSION_CODEC_MASK).cast_signed();
-        // `from_id` fails only for an unknown id, which the typed error carries.
-        CompressionType::from_id(id).map_err(|_| RecordError::UnknownCompressionCodec { id })
+        codec(self.attribute_bits())
     }
 
     /// Attribute bit 3: who set the timestamps. Record-level use of `LogAppendTime`
     /// (every record takes the batch max timestamp) belongs to record iteration.
     // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.timestampType
     pub fn timestamp_type(&self) -> TimestampType {
-        if self.attribute_bits() & TIMESTAMP_TYPE_MASK == 0 {
-            TimestampType::CreateTime
-        } else {
-            TimestampType::LogAppendTime
-        }
+        timestamp_type(self.attribute_bits())
     }
 
     /// Attribute bit 4: the batch belongs to a transaction.

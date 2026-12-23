@@ -166,31 +166,36 @@ P1 · M1 · Task · deps: REC-0029, REC-0016 · labels: docs
 Done when: the page shows an annotated record with two headers.
 PR: https://github.com/saifaldin14/Kafka/pull/84
 
-## [To Do] REC-F03 CRC32C
+## [Done] REC-F03 CRC32C
 P0 · M1 · Feature · deps: REC-F01
 Scope: Compute and validate CRC32C over the batch body, hardware-accelerated where available.
 
-### [To Do] REC-0031 Adopt the `crc32c` crate (SSE4.2 and ARMv8 CRC instructions with software fallback) through the dependency checklist
+### [Done] REC-0031 Adopt the `crc32c` crate (SSE4.2 and ARMv8 CRC instructions with software fallback) through the dependency checklist
 P0 · M1 · Task · deps: none · labels: security · ref: docs/standards/security.md#dependencies
 Done when: workspace dependency with minimal features; `cargo deny check` passes; the PR answers the five dependency questions, including its `unsafe` use.
+PR: https://github.com/saifaldin14/Kafka/pull/85
 
-### [To Do] REC-0032 CRC32C compute and incremental append API in alluvium-records
+### [Done] REC-0032 CRC32C compute and incremental append API in alluvium-records
 P0 · M1 · Task · deps: REC-0031 · ref: clients/src/main/java/org/apache/kafka/common/utils/internals/Crc32C.java @4.4.0
 Done when: known vectors (RFC 3720 and Kafka's Crc32CTest) pass; incremental equals one-shot (property).
+PR: https://github.com/saifaldin14/Kafka/pull/85
 
-### [To Do] REC-0033 Test-only table-driven CRC32C reference and differential property test against the accelerated path
+### [Done] REC-0033 Test-only table-driven CRC32C reference and differential property test against the accelerated path
 P0 · M1 · Task · deps: REC-0032 · labels: test
 Done when: random lengths 0–64 KiB at unaligned starts agree; CI runs it on x86_64 and aarch64.
+PR: https://github.com/saifaldin14/Kafka/pull/85
 
-### [To Do] REC-0034 Batch CRC validation over bytes from the attributes field (offset 21) to the end: `is_valid` and `ensure_valid` → `CorruptRecord { base_offset, stored, computed }`
+### [Done] REC-0034 Batch CRC validation over bytes from the attributes field (offset 21) to the end: `is_valid` and `ensure_valid` → `CorruptRecord { base_offset, stored, computed }`
 P0 · M1 · Task · deps: REC-0032, REC-0002 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java computeChecksum/isValid/ensureValid @4.4.0
 Done when: the stored CRC is read as u32; changing base offset, length or partition leader epoch keeps the batch valid; flipping any bit from offset 21 on is detected (property).
+PR: https://github.com/saifaldin14/Kafka/pull/85
 
-### [To Do] REC-0035 CRC write helper used by builders and header rewrites
+### [Done] REC-0035 CRC write helper used by builders and header rewrites
 P0 · M1 · Task · deps: REC-0034 · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java writeHeader @4.4.0
 Done when: writing then validating is always valid (property).
+PR: https://github.com/saifaldin14/Kafka/pull/85
 
-## [To Do] REC-F04 Batch builder
+## [In Progress] REC-F04 Batch builder
 P0 · M1 · Feature · deps: REC-F02, REC-F03
 Scope: Build batches (like `MemoryRecordsBuilder`) for tests, control records and re-compression.
 
@@ -210,9 +215,10 @@ Done when: `size_of` equals bytes written (property); output parses with REC-F02
 P0 · M1 · Task · deps: REC-0038, REC-0035 · ref: clients/src/main/java/org/apache/kafka/common/record/internal/MemoryRecordsBuilder.java build/writeDefaultBatchHeader @4.4.0
 Done when: an empty builder produces no batch; LogAppendTime mode sets max timestamp to the append time; built batches pass `ensure_valid` and parse back.
 
-### [To Do] REC-0040 In-place header rewrite for offset assignment: set last offset (rewrites base offset), set partition leader epoch (not CRC-covered), set max timestamp and timestamp type with CRC recompute only when they change
+### [Done] REC-0040 In-place header rewrite for offset assignment: set last offset (rewrites base offset), set partition leader epoch (not CRC-covered), set max timestamp and timestamp type with CRC recompute only when they change
 P0 · M1 · Task · deps: REC-0035 · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java setLastOffset/setPartitionLeaderEpoch/setMaxTimestamp @4.4.0
 Done when: operates on `BytesMut` (copy-on-write from `Bytes` documented); the CRC is valid after every rewrite; an unchanged timestamp leaves the CRC bytes untouched (test); attribute bits 7–15 survive `set_last_offset`, `set_partition_leader_epoch` and an unchanged timestamp byte for byte, while a rewrite that changes the max timestamp or timestamp type writes them as zero, as Kafka's `setMaxTimestamp` does (tests, from REC-0006).
+PR: https://github.com/saifaldin14/Kafka/pull/85
 
 ### [To Do] REC-0041 Compression stage: records encoded into an uncompressed buffer and compressed at build by the configured codec
 P0 · M1 · Task · deps: REC-0039

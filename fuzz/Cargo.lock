@@ -49,6 +49,7 @@ dependencies = [
  "alluvium-protocol",
  "alluvium-types",
  "bytes",
+ "crc32c",
  "thiserror",
 ]
 
