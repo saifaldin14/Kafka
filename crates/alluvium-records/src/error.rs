@@ -1,7 +1,7 @@
-//! Record errors and their Kafka response codes.
+//! Record errors and their Kafka response codes, and the errors of building a batch.
 
 use alluvium_protocol::{DecodeError, ErrorCode};
-use alluvium_types::{CompressionType, IdError, OffsetError, TimeError};
+use alluvium_types::{CompressionType, IdError, Offset, OffsetError, TimeError};
 
 /// Why a batch could not be interpreted. No record payloads are retained.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -218,4 +218,81 @@ impl RecordError {
             Self::Timestamp(_) => ErrorCode::InvalidTimestamp,
         }
     }
+}
+
+/// Why a batch could not be built: something the caller asked for that the format or
+/// Kafka's builder doesn't allow. Kafka throws `IllegalArgumentException` for these.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum BuildError {
+    /// A transactional batch without a producer.
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/MemoryRecordsBuilder.java@4.4.0 MemoryRecordsBuilder.validateProducerState
+    #[error("Cannot write transactional messages without a valid producer ID")]
+    TransactionWithoutProducer,
+    /// A producer without a base sequence, in a batch that isn't a control batch.
+    #[error("Invalid negative sequence number used")]
+    MissingSequence,
+    /// An ordinary record appended to a control batch.
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/MemoryRecordsBuilder.java@4.4.0 MemoryRecordsBuilder.appendWithOffset
+    #[error("Control records can only be appended to control batches")]
+    NotAControlRecord,
+    /// An offset at or below the last one appended.
+    #[error(
+        "Illegal offset {offset} following previous offset {previous} (Offsets must increase monotonically)."
+    )]
+    OffsetNotIncreasing {
+        /// The record's offset.
+        offset: Offset,
+        /// The last record's.
+        previous: Offset,
+    },
+    /// An offset below the batch's base offset.
+    #[error("offset {offset} is below the batch's base offset {base_offset}")]
+    OffsetBelowBase {
+        /// The record's offset.
+        offset: Offset,
+        /// The batch's base offset.
+        base_offset: Offset,
+    },
+    /// No offset follows the last record's.
+    #[error("no offset is left for the record: {0}")]
+    NoNextOffset(OffsetError),
+    /// A timestamp below -1, which means none.
+    #[error("Invalid negative timestamp {timestamp_ms}")]
+    NegativeTimestamp {
+        /// The record's timestamp.
+        timestamp_ms: i64,
+    },
+    /// An offset too far from the base offset for the format's 32-bit delta.
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/MemoryRecordsBuilder.java@4.4.0 MemoryRecordsBuilder.recordWritten
+    #[error("Maximum offset delta exceeded, base offset: {base_offset}, last offset: {offset}")]
+    OffsetDeltaTooLarge {
+        /// The record's offset.
+        offset: Offset,
+        /// The batch's base offset.
+        base_offset: Offset,
+    },
+    /// More records than the format's 32-bit count.
+    #[error(
+        "Maximum number of records per batch exceeded, max records: {}",
+        i32::MAX
+    )]
+    TooManyRecords,
+    /// A record whose length doesn't fit its varint.
+    #[error("a record of {size} bytes is larger than the format allows")]
+    RecordTooLarge {
+        /// The record's size, without its length.
+        size: usize,
+    },
+    /// A batch whose length doesn't fit the length field.
+    #[error("a batch of {size} bytes is larger than the format allows")]
+    BatchTooLarge {
+        /// The batch's size, header included.
+        size: usize,
+    },
+    /// A codec this version can't compress with.
+    #[error("compressing with {codec} is not supported")]
+    UnsupportedCodec {
+        /// The codec asked for.
+        codec: CompressionType,
+    },
 }

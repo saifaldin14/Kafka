@@ -21,12 +21,12 @@ pub(crate) const MAGIC: usize = 16;
 pub(crate) const CRC: usize = 17;
 pub(crate) const ATTRIBUTES: usize = 21;
 pub(crate) const LAST_OFFSET_DELTA: usize = 23;
-const BASE_TIMESTAMP: usize = 27;
+pub(crate) const BASE_TIMESTAMP: usize = 27;
 pub(crate) const MAX_TIMESTAMP: usize = 35;
-const PRODUCER_ID: usize = 43;
-const PRODUCER_EPOCH: usize = 51;
-const BASE_SEQUENCE: usize = 53;
-const RECORD_COUNT: usize = 57;
+pub(crate) const PRODUCER_ID: usize = 43;
+pub(crate) const PRODUCER_EPOCH: usize = 51;
+pub(crate) const BASE_SEQUENCE: usize = 53;
+pub(crate) const RECORD_COUNT: usize = 57;
 
 /// Bytes before the region measured by the signed length field: offset and length.
 // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/Records.java@4.4.0 Records.LOG_OVERHEAD
@@ -38,9 +38,9 @@ pub const RECORD_BATCH_OVERHEAD: usize = RECORD_COUNT + size_of::<i32>();
 // Every mask is in the low byte; bits 7–15 are reserved.
 const COMPRESSION_CODEC_MASK: u8 = 0x07;
 pub(crate) const TIMESTAMP_TYPE_MASK: u8 = 0x08;
-const TRANSACTIONAL_FLAG_MASK: u8 = 0x10;
-const CONTROL_FLAG_MASK: u8 = 0x20;
-const DELETE_HORIZON_FLAG_MASK: u8 = 0x40;
+pub(crate) const TRANSACTIONAL_FLAG_MASK: u8 = 0x10;
+pub(crate) const CONTROL_FLAG_MASK: u8 = 0x20;
+pub(crate) const DELETE_HORIZON_FLAG_MASK: u8 = 0x40;
 /// Bits 0–6.
 pub(crate) const DEFINED_ATTRIBUTES_MASK: u8 = 0x7f;
 
@@ -440,7 +440,7 @@ impl RecordBatch {
 }
 
 // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/RecordBatch.java@4.4.0 RecordBatch.NO_TIMESTAMP
-const NO_TIMESTAMP: i64 = -1;
+pub(crate) const NO_TIMESTAMP: i64 = -1;
 
 // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/RecordBatch.java@4.4.0 RecordBatch.NO_SEQUENCE
 pub(crate) const NO_SEQUENCE: i32 = -1;

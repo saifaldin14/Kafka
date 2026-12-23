@@ -199,30 +199,35 @@ PR: https://github.com/saifaldin14/Kafka/pull/85
 P0 · M1 · Feature · deps: REC-F02, REC-F03
 Scope: Build batches (like `MemoryRecordsBuilder`) for tests, control records and re-compression.
 
-### [To Do] REC-0036 `BatchBuilder` configuration (base offset, timestamp type, compression, producer id/epoch/base sequence, transactional, control, partition leader epoch, delete horizon) with Kafka's argument checks
+### [Done] REC-0036 `BatchBuilder` configuration (base offset, timestamp type, compression, producer id/epoch/base sequence, transactional, control, partition leader epoch, delete horizon) with Kafka's argument checks
 P0 · M1 · Task · deps: none · ref: clients/src/main/java/org/apache/kafka/common/record/internal/MemoryRecordsBuilder.java MemoryRecordsBuilder, appendDefaultHeader checks @4.4.0
 Done when: transactional without a producer id, or a producer id with negative epoch or sequence, is a typed error; tests per rule.
+PR: https://github.com/saifaldin14/Kafka/pull/85
 
-### [To Do] REC-0037 Append with offset: offsets strictly increasing, timestamp ≥ 0 or −1, control records only in control batches, offset delta and count within i32
+### [Done] REC-0037 Append with offset: offsets strictly increasing, timestamp ≥ 0 or −1, control records only in control batches, offset delta and count within i32
 P0 · M1 · Task · deps: REC-0036 · ref: clients/src/main/java/org/apache/kafka/common/record/internal/MemoryRecordsBuilder.java appendWithOffset @4.4.0
 Done when: errors mirror Kafka's ("Illegal offset … following previous offset …", "Invalid negative timestamp", "Maximum offset delta exceeded"); tests per rule.
+PR: https://github.com/saifaldin14/Kafka/pull/85
 
-### [To Do] REC-0038 Record encoding: body size varint, attributes 0, timestamp and offset deltas, key, value, headers with non-null keys
+### [Done] REC-0038 Record encoding: body size varint, attributes 0, timestamp and offset deltas, key, value, headers with non-null keys
 P0 · M1 · Task · deps: REC-0037, REC-0026 · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecord.java writeTo/sizeInBytes @4.4.0
 Done when: `size_of` equals bytes written (property); output parses with REC-F02.
+PR: https://github.com/saifaldin14/Kafka/pull/85
 
-### [To Do] REC-0039 Build: write the batch header (last offset delta, base timestamp or delete horizon, max timestamp or log-append time, producer fields, count) and CRC
+### [Done] REC-0039 Build: write the batch header (last offset delta, base timestamp or delete horizon, max timestamp or log-append time, producer fields, count) and CRC
 P0 · M1 · Task · deps: REC-0038, REC-0035 · ref: clients/src/main/java/org/apache/kafka/common/record/internal/MemoryRecordsBuilder.java build/writeDefaultBatchHeader @4.4.0
 Done when: an empty builder produces no batch; LogAppendTime mode sets max timestamp to the append time; built batches pass `ensure_valid` and parse back.
+PR: https://github.com/saifaldin14/Kafka/pull/85
 
 ### [Done] REC-0040 In-place header rewrite for offset assignment: set last offset (rewrites base offset), set partition leader epoch (not CRC-covered), set max timestamp and timestamp type with CRC recompute only when they change
 P0 · M1 · Task · deps: REC-0035 · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java setLastOffset/setPartitionLeaderEpoch/setMaxTimestamp @4.4.0
 Done when: operates on `BytesMut` (copy-on-write from `Bytes` documented); the CRC is valid after every rewrite; an unchanged timestamp leaves the CRC bytes untouched (test); attribute bits 7–15 survive `set_last_offset`, `set_partition_leader_epoch` and an unchanged timestamp byte for byte, while a rewrite that changes the max timestamp or timestamp type writes them as zero, as Kafka's `setMaxTimestamp` does (tests, from REC-0006).
 PR: https://github.com/saifaldin14/Kafka/pull/85
 
-### [To Do] REC-0041 Compression stage: records encoded into an uncompressed buffer and compressed at build by the configured codec
+### [Done] REC-0041 Compression stage: records encoded into an uncompressed buffer and compressed at build by the configured codec
 P0 · M1 · Task · deps: REC-0039
 Done when: codec dispatch is an enum (no trait objects); with `none` the payload is written directly; codec features plug in without changing callers.
+PR: https://github.com/saifaldin14/Kafka/pull/85
 
 ### [To Do] REC-0042 Write limit with `has_room_for` and `is_full` based on estimated size, for Raft batch accumulation
 P1 · M1 · Task · deps: REC-0039 · ref: clients/src/main/java/org/apache/kafka/common/record/internal/MemoryRecordsBuilder.java hasRoomFor/isFull; raft/src/main/java/org/apache/kafka/raft/internals/BatchAccumulator.java @4.4.0
