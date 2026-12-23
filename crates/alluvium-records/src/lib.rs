@@ -19,6 +19,8 @@ mod framing;
 mod record;
 mod record_iter;
 mod rewrite;
+#[cfg(feature = "test-util")]
+pub mod test_util;
 
 pub use batch::{LOG_OVERHEAD, RECORD_BATCH_OVERHEAD, RecordBatch, increment_sequence};
 pub use builder::{

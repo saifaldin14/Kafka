@@ -229,17 +229,20 @@ P0 · M1 · Task · deps: REC-0039
 Done when: codec dispatch is an enum (no trait objects); with `none` the payload is written directly; codec features plug in without changing callers.
 PR: https://github.com/saifaldin14/Kafka/pull/85
 
-### [To Do] REC-0042 Write limit with `has_room_for` and `is_full` based on estimated size, for Raft batch accumulation
+### [Done] REC-0042 Write limit with `has_room_for` and `is_full` based on estimated size, for Raft batch accumulation
 P1 · M1 · Task · deps: REC-0039 · ref: clients/src/main/java/org/apache/kafka/common/record/internal/MemoryRecordsBuilder.java hasRoomFor/isFull; raft/src/main/java/org/apache/kafka/raft/internals/BatchAccumulator.java @4.4.0
 Done when: a builder never exceeds its write limit except for a single oversized first record (Kafka behavior); tests.
+PR: https://github.com/saifaldin14/Kafka/pull/85
 
-### [To Do] REC-0043 Test-support constructors (`with_records`, `with_idempotent_records`, `with_transactional_records`) behind a `test-util` feature
+### [Done] REC-0043 Test-support constructors (`with_records`, `with_idempotent_records`, `with_transactional_records`) behind a `test-util` feature
 P1 · M1 · Task · deps: REC-0039 · labels: test · ref: clients/src/main/java/org/apache/kafka/common/record/internal/MemoryRecords.java withRecords @4.4.0
 Done when: helpers are used by REC tests and documented for other crates' tests.
+PR: https://github.com/saifaldin14/Kafka/pull/85
 
-### [To Do] REC-0044 Property tests: builder output parses back to the appended records for arbitrary inputs and configurations
+### [Done] REC-0044 Property tests: builder output parses back to the appended records for arbitrary inputs and configurations
 P0 · M1 · Task · deps: REC-0039, TEST-F16 · labels: test
 Done when: uses TEST-F16 strategies; regressions persisted.
+PR: https://github.com/saifaldin14/Kafka/pull/85
 
 ### [To Do] REC-0045 Empty batch writer (record count 0, producer id/epoch and sequence retained) for compaction
 P1 · M5 · Task · deps: REC-0039 · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java writeEmptyHeader @4.4.0
