@@ -1,6 +1,7 @@
 //! Frame arbitrary input with bounded reads and no lost bytes, then compare v2
-//! layout reads with a sequential cursor independent of the layout table. Then iterate
-//! the records: an error ends the iteration, and headers that parsed once decode again.
+//! layout reads with a sequential cursor independent of the layout table. Then rewrite
+//! the timestamp and iterate the records: an error ends the iteration, and headers that
+//! parsed once decode again.
 #![no_main]
 
 use alluvium_records::{BatchFrames, RECORD_BATCH_OVERHEAD, RecordBatch, RecordError};
@@ -166,6 +167,23 @@ fuzz_target!(|input: &[u8]| {
         batch.record_count().ok(),
         u32::try_from(cursor.get_i32()).ok()
     );
+    // A new max timestamp seals the batch, whatever its CRC was before.
+    let mut rewritten = batch.clone().into_mut();
+    let moved = max_timestamp.wrapping_add(1);
+    if rewritten
+        .set_max_timestamp(TimestampType::LogAppendTime, moved)
+        .is_ok()
+    {
+        let rewritten = rewritten.freeze();
+        assert_eq!(rewritten.max_timestamp_ms(), moved);
+        assert!(matches!(
+            rewritten.ensure_valid(),
+            Ok(()) | Err(RecordError::BatchTooSmall { .. })
+        ));
+    } else {
+        assert!(codec > 4);
+        assert_eq!(rewritten.freeze().as_bytes().as_ref(), input);
+    }
     let Ok(mut records) = batch.records() else {
         return;
     };

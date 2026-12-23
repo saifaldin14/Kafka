@@ -30,7 +30,7 @@ The base offset and length are the 12-byte log prefix (Kafka's `LOG_OVERHEAD`), 
 
 The magic byte is byte 16 in every format, but bytes 12–15 before it are the CRC in v0 and v1 and the partition leader epoch in v2. So a reader checks the length, then the magic, and only then reads the rest of the header. Alluvium's framer does the same; see [Errors](#errors).
 
-The CRC covers everything after itself and skips the base offset, length, partition leader epoch and magic, so a broker can assign offsets and a leader epoch without recomputing it. Alluvium doesn't verify it yet (REC-F03).
+The CRC covers everything after itself and skips the base offset, length, partition leader epoch and magic, so a broker can assign offsets and a leader epoch without recomputing it. `RecordBatch::ensure_valid` checks it. Setting the max timestamp or timestamp type does need a new CRC, which `RecordBatchMut` writes.
 
 ## Attributes
 
@@ -187,6 +187,7 @@ Framing checks run first, then the v2 boundary or the header view, then the fiel
 | Complete batch with magic 0 or 1 | `UnsupportedMagic` | `INVALID_RECORD` |
 | Complete v2 batch shorter than 61 bytes | `BatchTooSmall` | `CORRUPT_MESSAGE` |
 | Fewer than 61 bytes given to the header view | `ShortHeader` | `CORRUPT_MESSAGE` |
+| Stored CRC differs from the CRC of bytes 21 to the end | `CorruptRecord` | `CORRUPT_MESSAGE` |
 | Codec id 5–7 | `UnknownCompressionCodec` | `UNKNOWN_SERVER_ERROR` |
 | Negative base offset | `BaseOffset` | `INVALID_RECORD` |
 | Last or next offset outside 0 to 2^63 − 1 | `OffsetOverflow` | `INVALID_RECORD` |

@@ -237,6 +237,11 @@ fn record_error(at: usize, value: &[u8]) -> Option<RecordError> {
 /// Each condition in the page's error table, in its order, with what decoding a matching
 /// corruption returns: `None` if it decodes cleanly.
 fn decoding_errors() -> Option<Vec<(&'static str, Option<RecordError>)>> {
+    Some([header_errors()?, record_errors()?].concat())
+}
+
+/// The rows about framing and the header.
+fn header_errors() -> Option<Vec<(&'static str, Option<RecordError>)>> {
     let example = example_bytes()?;
     // A complete 61-byte batch: length 49, so the framer yields it and `into_v2` decides.
     let mut legacy = patched(8, &49_i32.to_be_bytes())?.to_vec();
@@ -268,6 +273,10 @@ fn decoding_errors() -> Option<Vec<(&'static str, Option<RecordError>)>> {
         (
             "Fewer than 61 bytes given to the header view",
             RecordBatch::view_header(example.slice(..60)).err(),
+        ),
+        (
+            "Stored CRC differs from the CRC of bytes 21 to the end",
+            view_error(example.clone(), |b| b.ensure_valid().err()),
         ),
         (
             "Codec id 5–7",
@@ -303,6 +312,12 @@ fn decoding_errors() -> Option<Vec<(&'static str, Option<RecordError>)>> {
                 b.base_timestamp().err()
             }),
         ),
+    ]))
+}
+
+/// The rows about records.
+fn record_errors() -> Option<Vec<(&'static str, Option<RecordError>)>> {
+    Some(Vec::from([
         (
             "Batch ends inside or before a record's length",
             record_item(0, &[], 0)?.err(),

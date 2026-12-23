@@ -36,6 +36,8 @@ that it was modified, and marks every ported part `// Ported from:` with its sou
   clients/src/test/java/org/apache/kafka/common/message/MessageTest.java,
   SimpleExampleMessageTest.java, NullableStructMessageTest.java and
   SimpleArraysMessageTest.java.
+- crates/alluvium-records/src/checksum.rs: a test vector ported from
+  clients/src/test/java/org/apache/kafka/common/utils/internals/Crc32CTest.java.
 - xtask/src/message_spec/versions.rs: tests ported from
   generator/src/test/java/org/apache/kafka/message/VersionsTest.java.
 - xtask/src/message_spec/spec.rs: tests ported from
