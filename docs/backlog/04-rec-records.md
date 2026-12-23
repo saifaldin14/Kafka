@@ -92,57 +92,68 @@ Done when: a reader can decode the example header by hand from the page.
 Notes: A fresh reader given only the page's reference sections and the raw hex dump, with the annotations removed, decoded all 13 fields and 11 derived values correctly. Their wording feedback (absent timestamps, the base timestamp's meaning, count versus last offset delta, last sequence without a base) was applied before merge.
 PR: https://github.com/saifaldin14/Kafka/pull/75
 
-## [To Do] REC-F02 Record parsing
+## [In Progress] REC-F02 Record parsing
 P0 · M1 · Feature · deps: REC-F01
 Scope: Lazy iteration over records: varint lengths, attributes, timestamp and offset deltas, key, value, headers.
 
-### [To Do] REC-0017 `Record` view: offset, timestamp, sequence, key and value as `Option<Bytes>` slices, lazily parsed headers, size in bytes
+### [Done] REC-0017 `Record` view: offset, timestamp, sequence, key and value as `Option<Bytes>` slices, lazily parsed headers, size in bytes
 P0 · M1 · Task · deps: none · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecord.java @4.4.0
 Done when: fields are slices of the batch buffer (pointer-range test); module docs cite DefaultRecord.
+PR: https://github.com/saifaldin14/Kafka/pull/83
 
-### [To Do] REC-0018 Record length varint: negative → InvalidRecord, larger than remaining → InvalidRecord, body consumed exactly
+### [Done] REC-0018 Record length varint: negative → InvalidRecord, larger than remaining → InvalidRecord, body consumed exactly
 P0 · M1 · Task · deps: REC-0017, PROTO-F03 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecord.java readFrom @4.4.0
 Done when: messages match Kafka's ("Invalid record size: … is negative", "expected … bytes in record payload, but instead the buffer has only …", "expected to read … but instead read …").
+PR: https://github.com/saifaldin14/Kafka/pull/83
 
-### [To Do] REC-0019 Record attributes byte read and preserved (unused in v2)
+### [Done] REC-0019 Record attributes byte read and preserved (unused in v2)
 P0 · M1 · Task · deps: REC-0018 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecord.java readFrom @4.4.0
 Done when: any attribute value parses and is kept for re-encoding; test with non-zero attributes.
+PR: https://github.com/saifaldin14/Kafka/pull/83
 
-### [To Do] REC-0020 Timestamp delta varlong: timestamp = base timestamp + delta with Java wrapping semantics; LogAppendTime batches use the max timestamp
+### [Done] REC-0020 Timestamp delta varlong: timestamp = base timestamp + delta with Java wrapping semantics; LogAppendTime batches use the max timestamp
 P0 · M1 · Task · deps: REC-0019, REC-0007 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecord.java readFrom @4.4.0
 Done when: results match Kafka for extreme base timestamps and deltas (wrapping test); LogAppendTime override test.
+PR: https://github.com/saifaldin14/Kafka/pull/83
 
-### [To Do] REC-0021 Offset delta varint: offset = base offset + delta; sequence = increment_sequence(base sequence, delta) when base sequence ≥ 0
+### [Done] REC-0021 Offset delta varint: offset = base offset + delta; sequence = increment_sequence(base sequence, delta) when base sequence ≥ 0
 P0 · M1 · Task · deps: REC-0020, REC-0012 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecord.java readFrom; clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java incrementSequence @4.4.0
 Done when: sequence wraparound case and NO_SEQUENCE case tested.
+PR: https://github.com/saifaldin14/Kafka/pull/83
 
-### [To Do] REC-0022 Key: varint length, any negative length is null, slice without copy
+### [Done] REC-0022 Key: varint length, any negative length is null, slice without copy
 P0 · M1 · Task · deps: REC-0021 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecord.java readFrom; clients/src/main/java/org/apache/kafka/common/utils/Utils.java readBytes @4.4.0
 Done when: −1 and −5 both decode to None as in Kafka's Utils.readBytes; length beyond the body is InvalidRecord ("Found invalid record structure").
+PR: https://github.com/saifaldin14/Kafka/pull/83
 
-### [To Do] REC-0023 Value: varint length, any negative length is null (tombstone), slice without copy
+### [Done] REC-0023 Value: varint length, any negative length is null (tombstone), slice without copy
 P0 · M1 · Task · deps: REC-0022 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecord.java readFrom @4.4.0
 Done when: null and empty values are distinct; tombstone test.
+PR: https://github.com/saifaldin14/Kafka/pull/83
 
-### [To Do] REC-0024 Header count varint: negative → InvalidRecord, larger than remaining bytes → InvalidRecord
+### [Done] REC-0024 Header count varint: negative → InvalidRecord, larger than remaining bytes → InvalidRecord
 P0 · M1 · Task · deps: REC-0023 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecord.java readFrom @4.4.0
 Done when: messages match Kafka's "Found invalid number of record headers" variants.
+PR: https://github.com/saifaldin14/Kafka/pull/83
 
-### [To Do] REC-0025 Headers: key length varint (negative → InvalidRecord), key bytes, value length (negative → null); key decoded lazily as UTF-8 with Java replacement semantics
+### [Done] REC-0025 Headers: key length varint (negative → InvalidRecord), key bytes, value length (negative → null); key decoded lazily as UTF-8 with Java replacement semantics
 P0 · M1 · Task · deps: REC-0024 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecord.java readHeaders @4.4.0
 Done when: "Invalid negative header key size" message; null header values preserved; invalid UTF-8 keys decode with the PROTO-F03 string decoder, matching Java.
+PR: https://github.com/saifaldin14/Kafka/pull/83
 
-### [To Do] REC-0026 Lazy iterator over an uncompressed batch yielding `Result<Record>`: stops after `count` records, errors on leftover bytes or premature end
+### [Done] REC-0026 Lazy iterator over an uncompressed batch yielding `Result<Record>`: stops after `count` records, errors on leftover bytes or premature end
 P0 · M1 · Task · deps: REC-0025, REC-0011 · labels: decoder, perf · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java RecordIterator/uncompressedIterator @4.4.0
 Done when: messages "Incorrect declared batch size, records still remaining in file" and "premature EOF reached"; no heap allocation per record (counting-allocator test).
+PR: https://github.com/saifaldin14/Kafka/pull/83
 
 ### [To Do] REC-0027 Skip-key-value iteration reading only offset, timestamp and size, for validation hot paths
 P0 · M1 · Task · deps: REC-0026 · labels: decoder, perf · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecord.java readPartiallyFrom; clients/src/main/java/org/apache/kafka/common/record/internal/PartialDefaultRecord.java @4.4.0
 Done when: skipped key, value and header bytes are still bounds-checked; results equal the full iterator's offsets and timestamps (property).
 
-### [To Do] REC-0028 Record `Debug` redaction: key and value as `PayloadSummary`, headers as a count only
+### [Done] REC-0028 Record `Debug` redaction: key and value as `PayloadSummary`, headers as a count only
 P0 · M1 · Task · deps: REC-0025, TYPE-F09 · labels: security
 Done when: no key, value or header bytes appear in Debug output (test).
+PR: https://github.com/saifaldin14/Kafka/pull/83
 
 ### [To Do] REC-0029 Property tests: arbitrary records (null, empty and large keys and values, 0–N headers, extreme deltas) encode → parse identically
 P0 · M1 · Task · deps: REC-0026, TEST-F16 · labels: test

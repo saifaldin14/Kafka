@@ -1,7 +1,7 @@
 //! Record errors and their Kafka response codes.
 
-use alluvium_protocol::ErrorCode;
-use alluvium_types::{IdError, OffsetError, TimeError};
+use alluvium_protocol::{DecodeError, ErrorCode};
+use alluvium_types::{CompressionType, IdError, OffsetError, TimeError};
 
 /// Why a batch could not be interpreted. No record payloads are retained.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -87,6 +87,75 @@ pub enum RecordError {
     /// A timestamp field was negative but not Kafka's `NO_TIMESTAMP` (-1).
     #[error("invalid record batch timestamp: {0}")]
     Timestamp(#[from] TimeError),
+    /// Records were read as uncompressed from a batch that names a codec.
+    #[error("the batch's records are compressed with {codec}")]
+    CompressedRecords {
+        /// The codec in the batch's attributes.
+        codec: CompressionType,
+    },
+    /// The batch ended before a record's length did, so it holds fewer records than it
+    /// declares.
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.uncompressedIterator
+    #[error("Incorrect declared batch size, premature EOF reached")]
+    PrematureEnd,
+    /// Bytes follow the last record the batch declares.
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.RecordIterator
+    #[error("Incorrect declared batch size, records still remaining in file")]
+    RecordsRemaining,
+    /// A record's length is a varint of more than 5 bytes.
+    #[error("invalid record length")]
+    RecordLengthTooLong(#[source] DecodeError),
+    /// A record's length is negative.
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecord.java@4.4.0 DefaultRecord.readFrom
+    #[error("Invalid record size: {size} is negative.")]
+    NegativeRecordSize {
+        /// The length as written.
+        size: i32,
+    },
+    /// A record's length is more than the bytes left in the batch.
+    #[error(
+        "Invalid record size: expected {size} bytes in record payload, but instead the buffer has only {remaining} remaining bytes."
+    )]
+    RecordTruncated {
+        /// The length as written.
+        size: i32,
+        /// The bytes left after the length.
+        remaining: usize,
+    },
+    /// A record's fields take more or fewer bytes than its length says.
+    #[error(
+        "Invalid record size: expected to read {size} bytes in record payload, but instead read {read}"
+    )]
+    RecordSizeMismatch {
+        /// The length as written.
+        size: i32,
+        /// The bytes its fields took.
+        read: usize,
+    },
+    /// A record field runs past the end of the batch, or is a varint that is too long.
+    #[error("Found invalid record structure")]
+    RecordStructure(#[source] DecodeError),
+    /// A record declares a negative number of headers.
+    #[error("Found invalid number of record headers {count}")]
+    NegativeHeaderCount {
+        /// The count as written.
+        count: i32,
+    },
+    /// A record declares more headers than there are bytes left to hold them.
+    #[error(
+        "Found invalid number of record headers. {count} is larger than the remaining size of the buffer"
+    )]
+    HeaderCountTooLarge {
+        /// The count as written.
+        count: u32,
+    },
+    /// A header's key length is negative. Only its value may be null.
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecord.java@4.4.0 DefaultRecord.readHeaders
+    #[error("Invalid negative header key size {size}")]
+    NegativeHeaderKeySize {
+        /// The length as written.
+        size: i32,
+    },
 }
 
 impl RecordError {
@@ -105,7 +174,13 @@ impl RecordError {
             // UNKNOWN_SERVER_ERROR. REC-0158 confirms it against a live broker.
             // Parity: core/src/main/scala/kafka/server/KafkaApis.scala@4.4.0 KafkaApis.handleProduceRequest
             // Parity: storage/src/main/java/org/apache/kafka/storage/internals/log/UnifiedLog.java@4.4.0 UnifiedLog.analyzeAndValidateRecords
-            Self::UnknownCompressionCodec { .. } => ErrorCode::UnknownServerError,
+            // A record length of more than 5 bytes is the same exception: `readVarint` runs
+            // outside `readFrom`'s catch, and the iterator catches only the buffer's end.
+            // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.uncompressedIterator
+            Self::UnknownCompressionCodec { .. } | Self::RecordLengthTooLong(_) => {
+                ErrorCode::UnknownServerError
+            }
+            Self::CompressedRecords { .. } => ErrorCode::UnsupportedCompressionType,
             // Parity: clients/src/main/java/org/apache/kafka/common/requests/ProduceRequest.java@4.4.0 ProduceRequest.validateRecords
             // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.RecordIterator
             // Offsets out of range are grouped with the other invalid header fields. Kafka
@@ -116,7 +191,16 @@ impl RecordError {
             | Self::BaseOffset(_)
             | Self::OffsetOverflow(_)
             | Self::InvalidRecordCount { .. }
-            | Self::Identifier(_) => ErrorCode::InvalidRecord,
+            | Self::Identifier(_)
+            | Self::PrematureEnd
+            | Self::RecordsRemaining
+            | Self::NegativeRecordSize { .. }
+            | Self::RecordTruncated { .. }
+            | Self::RecordSizeMismatch { .. }
+            | Self::RecordStructure(_)
+            | Self::NegativeHeaderCount { .. }
+            | Self::HeaderCountTooLarge { .. }
+            | Self::NegativeHeaderKeySize { .. } => ErrorCode::InvalidRecord,
             // The code Kafka's LogValidator uses when it does reject a timestamp.
             // Parity: storage/src/main/java/org/apache/kafka/storage/internals/log/LogValidator.java@4.4.0 LogValidator.validateTimestamp
             Self::Timestamp(_) => ErrorCode::InvalidTimestamp,

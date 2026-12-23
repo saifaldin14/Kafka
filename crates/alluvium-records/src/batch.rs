@@ -8,7 +8,8 @@ use alluvium_types::{
 };
 use bytes::Bytes;
 
-use crate::RecordError;
+use crate::record::BatchBase;
+use crate::{RecordError, RecordIter};
 
 // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch field offsets
 const BASE_OFFSET: usize = 0;
@@ -296,13 +297,51 @@ impl RecordBatch {
             magic: self.magic(),
         })
     }
+
+    /// Iterates over the records of an uncompressed batch, parsing each as it is reached.
+    /// Every byte after the header belongs to the records, so the view must hold one
+    /// batch, as a [`BatchFrame`](crate::BatchFrame) does. A batch that declares no
+    /// records yields none, whatever its codec and whatever follows the header, as in
+    /// Kafka.
+    ///
+    /// # Errors
+    /// [`RecordError::InvalidRecordCount`] for a negative count,
+    /// [`RecordError::UnknownCompressionCodec`], or [`RecordError::CompressedRecords`].
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.iterator
+    pub fn records(&self) -> Result<RecordIter, RecordError> {
+        // Kafka tests the raw count for zero first, then the codec, then a negative count.
+        if self.record_count() != Ok(0) {
+            match self.compression_type()? {
+                CompressionType::None => {}
+                codec => return Err(RecordError::CompressedRecords { codec }),
+            }
+        }
+        Ok(RecordIter::new(
+            self.0.slice(RECORD_BATCH_OVERHEAD..),
+            self.record_count()?,
+            self.base(),
+        ))
+    }
+
+    /// The header fields each record's own fields are relative to.
+    fn base(&self) -> BatchBase {
+        BatchBase {
+            offset: i64::from_be_bytes(self.field::<BASE_OFFSET, 8>()),
+            timestamp_ms: self.base_timestamp_ms(),
+            log_append_time_ms: match self.timestamp_type() {
+                TimestampType::CreateTime => None,
+                TimestampType::LogAppendTime => Some(self.max_timestamp_ms()),
+            },
+            sequence: i32::from_be_bytes(self.field::<BASE_SEQUENCE, 4>()),
+        }
+    }
 }
 
 // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/RecordBatch.java@4.4.0 RecordBatch.NO_TIMESTAMP
 const NO_TIMESTAMP: i64 = -1;
 
 // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/RecordBatch.java@4.4.0 RecordBatch.NO_SEQUENCE
-const NO_SEQUENCE: i32 = -1;
+pub(crate) const NO_SEQUENCE: i32 = -1;
 
 /// A timestamp field: `None` for `NO_TIMESTAMP`, otherwise a non-negative wall time.
 fn nullable_timestamp(millis: i64) -> Result<Option<WallTime>, RecordError> {

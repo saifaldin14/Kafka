@@ -438,6 +438,7 @@ fn strings_with_invalid_utf8_decode_as_kafka_decodes_them() {
         let text = Reader::new(Bytes::from(framed))
             .read_string(crate::Framing::Classic)
             .unwrap();
+        assert_eq!(crate::decode_utf8_as_java(&input), text, "{name}");
         if text.as_bytes() != kafka {
             failures.push(format!(
                 "{name}: Kafka {kafka:02x?}, Rust {:02x?}",
