@@ -43,6 +43,10 @@ pub trait WithinField {
 }
 
 impl<T> WithinField for Result<T, DecodeError> {
+    // Generated decoders call this after every read. Left to its own heuristics the
+    // compiler may outline it, a call per field: 15% more instructions for a fetch
+    // response, whenever unrelated code in the crate changes.
+    #[inline]
     fn within(self, field: &'static str) -> Self {
         self.map_err(|error| error.within(field))
     }

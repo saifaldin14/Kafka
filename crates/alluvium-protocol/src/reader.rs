@@ -130,12 +130,8 @@ impl Reader {
     /// # Errors
     ///
     /// [`DecodeErrorKind::Truncated`] if fewer than `len` bytes remain.
-    // Not through `take_kept`: one more caller stops the compiler from inlining it into
-    // the message decoders, which costs a fetch response 15% more instructions.
     pub fn read_slice(&mut self, len: usize) -> Result<Bytes, DecodeError> {
-        self.check_remaining(len)?;
-        self.kept |= len;
-        Ok(self.buf.split_to(len))
+        self.take_kept(len)
     }
 
     /// Passes over the next `len` bytes without making a handle on them.
@@ -144,13 +140,6 @@ impl Reader {
     ///
     /// [`DecodeErrorKind::Truncated`] if fewer than `len` bytes remain.
     pub fn skip(&mut self, len: usize) -> Result<(), DecodeError> {
-        self.check_remaining(len)?;
-        self.buf.advance(len);
-        Ok(())
-    }
-
-    /// An error at the current offset unless `len` bytes remain.
-    fn check_remaining(&self, len: usize) -> Result<(), DecodeError> {
         if len > self.buf.len() {
             return Err(Self::error_at(
                 self.offset(),
@@ -160,6 +149,7 @@ impl Reader {
                 },
             ));
         }
+        self.buf.advance(len);
         Ok(())
     }
 
