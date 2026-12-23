@@ -2,13 +2,14 @@
 
 use std::fmt;
 
+use alluvium_protocol::Reader;
 use alluvium_types::{
     CompressionType, LeaderEpoch, Offset, ProducerEpoch, ProducerId, Sequence, TimestampType,
     WallTime,
 };
 use bytes::Bytes;
 
-use crate::record::BatchBase;
+use crate::record::{BatchBase, Payload, SkippedPayload};
 use crate::{RecordError, RecordIter};
 
 // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch field offsets
@@ -309,6 +310,24 @@ impl RecordBatch {
     /// [`RecordError::UnknownCompressionCodec`], or [`RecordError::CompressedRecords`].
     // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.iterator
     pub fn records(&self) -> Result<RecordIter, RecordError> {
+        self.iterate(Payload::read)
+    }
+
+    /// Iterates like [`RecordBatch::records`], with the same checks and errors, but over
+    /// [`PartialRecord`](crate::PartialRecord)s: for validation, which needs each record's
+    /// offset, timestamp and size and not its contents.
+    ///
+    /// # Errors
+    /// As [`RecordBatch::records`].
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.skipKeyValueIterator
+    pub fn partial_records(&self) -> Result<RecordIter<SkippedPayload>, RecordError> {
+        self.iterate(SkippedPayload::read)
+    }
+
+    fn iterate<P>(
+        &self,
+        read_payload: fn(&mut Reader) -> Result<P, RecordError>,
+    ) -> Result<RecordIter<P>, RecordError> {
         // Kafka tests the raw count for zero first, then the codec, then a negative count.
         if self.record_count() != Ok(0) {
             match self.compression_type()? {
@@ -320,6 +339,7 @@ impl RecordBatch {
             self.0.slice(RECORD_BATCH_OVERHEAD..),
             self.record_count()?,
             self.base(),
+            read_payload,
         ))
     }
 

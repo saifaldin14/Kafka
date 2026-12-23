@@ -169,9 +169,28 @@ fuzz_target!(|input: &[u8]| {
     let Ok(mut records) = batch.records() else {
         return;
     };
+    let mut partial = batch.partial_records().unwrap();
     let mut count = 0_u32;
     while let Some(record) = records.next() {
         count += 1;
+        // The partial iterator returns the same records and errors.
+        let passed_over = partial.next().unwrap();
+        assert_eq!(
+            passed_over.map(|p| (
+                p.offset_delta(),
+                p.timestamp_ms(),
+                p.size_in_bytes(),
+                p.has_key()
+            )),
+            record.clone().map(|r| {
+                (
+                    r.offset_delta(),
+                    r.timestamp_ms(),
+                    r.size_in_bytes(),
+                    r.key().is_some(),
+                )
+            })
+        );
         let Ok(record) = record else {
             assert!(records.next().is_none());
             return;

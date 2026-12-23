@@ -2,7 +2,7 @@
 
 This page describes the bytes of a Kafka record batch with magic 2, the only record format Alluvium reads ([ADR-0007](../adr/0007-record-batches-stored-in-wire-format.md), [KIP-724](https://cwiki.apache.org/confluence/display/KAFKA/KIP-724%3A+Drop+support+for+message+formats+v0+and+v1)). The same bytes are the `records` field of Produce and Fetch and the contents of a log segment. Kafka's authority is the class comment of [DefaultRecordBatch](https://github.com/apache/kafka/blob/4.4.0/clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java) at 4.4.0. Alluvium's decoder is [`alluvium-records`](../crates/alluvium-records.md).
 
-All integers are big-endian two's complement. Every field is signed except the CRC. The [format page test](../../crates/alluvium-records/tests/format_page.rs) checks this page against the decoder: every field's offset, width and type, each attribute bit, each absent value, the example's hex dump and values, and each error's condition, name and code.
+All integers are big-endian two's complement. Every field is signed except the CRC. The [format page test](../../crates/alluvium-records/tests/format_page.rs) checks this page against the decoder: every field's offset, width and type, each attribute bit, each absent value, the example's hex dump and values, the example record's bytes and values, and each error's condition, name and code.
 
 ## Layout
 
@@ -111,9 +111,73 @@ Then work out the values the header implies:
 RecordBatch(magic=2, offsets=[100, 104], count=5, producerId=7, producerEpoch=1, sequence=[10, 14], partitionLeaderEpoch=3, isTransactional=true, isControlBatch=false, compression=gzip, timestampType=LogAppendTime, crc=3735928559)
 ```
 
+## Records
+
+After the header come the records, back to back. In a compressed batch they are compressed together as one stream, and this layout is what the stream decompresses to. Kafka's authority is the class comment of [DefaultRecord](https://github.com/apache/kafka/blob/4.4.0/clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecord.java).
+
+| Field | Encoding | Meaning |
+|---|---|---|
+| length | varint | Number of bytes in the record after this field. |
+| attributes | int8 | Unused; Kafka writes 0. |
+| timestamp delta | varlong | Milliseconds to add to the base timestamp. Ignored with LogAppendTime. |
+| offset delta | varint | Number to add to the base offset, and to the base sequence if there is one. |
+| key length | varint | Bytes in the key. Negative means the key is null; Kafka writes -1. |
+| key | bytes | Absent if null. |
+| value length | varint | As for the key. A null value is a tombstone in a compacted topic. |
+| value | bytes | Absent if null. |
+| header count | varint | Number of headers. |
+| headers | see below | That many headers. |
+
+Each header is:
+
+| Header field | Encoding | Meaning |
+|---|---|---|
+| header key length | varint | Bytes in the key. A header key can't be null, so this is never negative. |
+| header key | bytes | UTF-8 text. |
+| header value length | varint | Bytes in the value. Negative means the value is null; Kafka writes -1. |
+| header value | bytes | Absent if null. |
+
+A varint is a zigzag-encoded int32 in at most 5 bytes, and a varlong a zigzag-encoded int64 in at most 10. Zigzag maps 0, -1, 1, -2 to 0, 1, 2, 3, so small numbers of either sign stay short. The result is written 7 bits per byte, least significant group first, and bit 7 of each byte says whether another follows. To decode `f4 03`: drop the top bits to get `74 03`, which is 3 × 128 + 116 = 500; zigzag 500 is even, so the value is 500 / 2 = 250.
+
+### Example record
+
+This is the fifth record of a CreateTime batch with the base offset, base timestamp and base sequence of the [example header](#example). It has two headers, the second with a null value.
+
+```text
+40 00 f4 03 08 0a 6f 72 64 65 72 04 34 32 04 0c 73 6f 75 72 63 65 06 77 65 62 0a 74 72 61 63 65 01
+```
+
+| Position | Record bytes | Field | Value |
+|---|---|---|---|
+| 0 | `40` | length | `32` |
+| 1 | `00` | attributes | `0` |
+| 2 | `f4 03` | timestamp delta | `250` |
+| 4 | `08` | offset delta | `4` |
+| 5 | `0a` | key length | `5` |
+| 6 | `6f 72 64 65 72` | key | `order` |
+| 11 | `04` | value length | `2` |
+| 12 | `34 32` | value | `42` |
+| 14 | `04` | header count | `2` |
+| 15 | `0c` | header key length | `6` |
+| 16 | `73 6f 75 72 63 65` | header key | `source` |
+| 22 | `06` | header value length | `3` |
+| 23 | `77 65 62` | header value | `web` |
+| 26 | `0a` | header key length | `5` |
+| 27 | `74 72 61 63 65` | header key | `trace` |
+| 32 | `01` | header value length | `-1` |
+
+With the header's values, the record's own are:
+
+| Record value | How | Result |
+|---|---|---|
+| offset | base offset + offset delta | `104` |
+| timestamp | base timestamp + timestamp delta | `1700000000250` |
+| sequence | base sequence + offset delta, wrapping from 2147483647 to 0 | `14` |
+| size | the length field's own bytes + length | `33` |
+
 ## Errors
 
-Framing checks run first, then the v2 boundary or the header view, then the field reads in any order. Each code is the one Kafka reports for the same check, or for its nearest one where Kafka has none. The [crate guide](../crates/alluvium-records.md#errors) explains the mappings that need it and where Alluvium is stricter than Kafka.
+Framing checks run first, then the v2 boundary or the header view, then the field reads in any order, then the records front to back. Each code is the one Kafka reports for the same check, or for its nearest one where Kafka has none. The [crate guide](../crates/alluvium-records.md#errors) explains the mappings that need it and where Alluvium is stricter than Kafka.
 
 | Condition | Error | Kafka code |
 |---|---|---|
@@ -129,3 +193,13 @@ Framing checks run first, then the v2 boundary or the header view, then the fiel
 | Negative record count | `InvalidRecordCount` | `INVALID_RECORD` |
 | Leader epoch, producer ID, producer epoch or sequence below -1, or a negative last sequence | `Identifier` | `INVALID_RECORD` |
 | Timestamp below -1 | `Timestamp` | `INVALID_TIMESTAMP` |
+| Batch ends inside or before a record's length | `PrematureEnd` | `INVALID_RECORD` |
+| Bytes left after the last declared record | `RecordsRemaining` | `INVALID_RECORD` |
+| Record length varint longer than 5 bytes | `RecordLengthTooLong` | `UNKNOWN_SERVER_ERROR` |
+| Negative record length | `NegativeRecordSize` | `INVALID_RECORD` |
+| Record length above the bytes left in the batch | `RecordTruncated` | `INVALID_RECORD` |
+| Record fields take more or fewer bytes than its length | `RecordSizeMismatch` | `INVALID_RECORD` |
+| Record field runs past the batch, or its varint is too long | `RecordStructure` | `INVALID_RECORD` |
+| Negative header count | `NegativeHeaderCount` | `INVALID_RECORD` |
+| Header count above the bytes left in the batch | `HeaderCountTooLarge` | `INVALID_RECORD` |
+| Negative header key length | `NegativeHeaderKeySize` | `INVALID_RECORD` |

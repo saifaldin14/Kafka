@@ -92,7 +92,7 @@ Done when: a reader can decode the example header by hand from the page.
 Notes: A fresh reader given only the page's reference sections and the raw hex dump, with the annotations removed, decoded all 13 fields and 11 derived values correctly. Their wording feedback (absent timestamps, the base timestamp's meaning, count versus last offset delta, last sequence without a base) was applied before merge.
 PR: https://github.com/saifaldin14/Kafka/pull/75
 
-## [In Progress] REC-F02 Record parsing
+## [Done] REC-F02 Record parsing
 P0 · M1 · Feature · deps: REC-F01
 Scope: Lazy iteration over records: varint lengths, attributes, timestamp and offset deltas, key, value, headers.
 
@@ -146,22 +146,25 @@ P0 · M1 · Task · deps: REC-0025, REC-0011 · labels: decoder, perf · ref: cl
 Done when: messages "Incorrect declared batch size, records still remaining in file" and "premature EOF reached"; no heap allocation per record (counting-allocator test).
 PR: https://github.com/saifaldin14/Kafka/pull/83
 
-### [To Do] REC-0027 Skip-key-value iteration reading only offset, timestamp and size, for validation hot paths
+### [Done] REC-0027 Skip-key-value iteration reading only offset, timestamp and size, for validation hot paths
 P0 · M1 · Task · deps: REC-0026 · labels: decoder, perf · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecord.java readPartiallyFrom; clients/src/main/java/org/apache/kafka/common/record/internal/PartialDefaultRecord.java @4.4.0
 Done when: skipped key, value and header bytes are still bounds-checked; results equal the full iterator's offsets and timestamps (property).
+PR: https://github.com/saifaldin14/Kafka/pull/84
 
 ### [Done] REC-0028 Record `Debug` redaction: key and value as `PayloadSummary`, headers as a count only
 P0 · M1 · Task · deps: REC-0025, TYPE-F09 · labels: security
 Done when: no key, value or header bytes appear in Debug output (test).
 PR: https://github.com/saifaldin14/Kafka/pull/83
 
-### [To Do] REC-0029 Property tests: arbitrary records (null, empty and large keys and values, 0–N headers, extreme deltas) encode → parse identically
+### [Done] REC-0029 Property tests: arbitrary records (null, empty and large keys and values, 0–N headers, extreme deltas) encode → parse identically
 P0 · M1 · Task · deps: REC-0026, TEST-F16 · labels: test
 Done when: uses TEST-F16 strategies and a test-only encoder; regressions persisted.
+PR: https://github.com/saifaldin14/Kafka/pull/84
 
-### [To Do] REC-0030 Record and header layout section in `docs/formats/record-batch-v2.md`
+### [Done] REC-0030 Record and header layout section in `docs/formats/record-batch-v2.md`
 P1 · M1 · Task · deps: REC-0029, REC-0016 · labels: docs
 Done when: the page shows an annotated record with two headers.
+PR: https://github.com/saifaldin14/Kafka/pull/84
 
 ## [To Do] REC-F03 CRC32C
 P0 · M1 · Feature · deps: REC-F01
