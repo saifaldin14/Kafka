@@ -239,8 +239,8 @@ impl BatchBuilder {
     /// batch within its write limit. The first record always fits, so a record larger than
     /// the limit gets a batch of its own.
     ///
-    /// The batch's size is [`BatchBuilder::estimated_size`], and the record's its size
-    /// before compression.
+    /// The batch's size is exact without compression, and with it 5% more than its records
+    /// take uncompressed. The record's is its size before compression.
     // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/MemoryRecordsBuilder.java@4.4.0 MemoryRecordsBuilder.hasRoomFor
     pub fn has_room_for(&self, record: &NewRecord<'_>) -> bool {
         let Some(last_offset) = self.last_offset else {
