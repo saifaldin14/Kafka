@@ -14,9 +14,9 @@
 //! assert_eq!(batch.last_offset(), Offset::try_from(1).map_err(Into::into));
 //! ```
 
-use alluvium_types::{CompressionType, Offset};
+use alluvium_types::Offset;
 
-use crate::{BatchBuilder, BatchOptions, BatchProducer, NewRecord, RecordBatch};
+use crate::{BatchBuilder, BatchOptions, BatchProducer, Compression, NewRecord, RecordBatch};
 
 /// `records` at consecutive offsets from `base_offset`, from an ordinary producer.
 ///
@@ -25,12 +25,12 @@ use crate::{BatchBuilder, BatchOptions, BatchProducer, NewRecord, RecordBatch};
 // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/MemoryRecords.java@4.4.0 MemoryRecords.withRecords
 pub fn with_records(
     base_offset: Offset,
-    compression: CompressionType,
+    compression: impl Into<Compression>,
     records: &[NewRecord<'_>],
 ) -> RecordBatch {
     build(
         BatchOptions {
-            compression,
+            compression: compression.into(),
             ..BatchOptions::new(base_offset)
         },
         records,
@@ -44,13 +44,13 @@ pub fn with_records(
 // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/MemoryRecords.java@4.4.0 MemoryRecords.withIdempotentRecords
 pub fn with_idempotent_records(
     base_offset: Offset,
-    compression: CompressionType,
+    compression: impl Into<Compression>,
     producer: BatchProducer,
     records: &[NewRecord<'_>],
 ) -> RecordBatch {
     build(
         BatchOptions {
-            compression,
+            compression: compression.into(),
             producer: Some(producer),
             ..BatchOptions::new(base_offset)
         },
@@ -65,13 +65,13 @@ pub fn with_idempotent_records(
 // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/MemoryRecords.java@4.4.0 MemoryRecords.withTransactionalRecords
 pub fn with_transactional_records(
     base_offset: Offset,
-    compression: CompressionType,
+    compression: impl Into<Compression>,
     producer: BatchProducer,
     records: &[NewRecord<'_>],
 ) -> RecordBatch {
     build(
         BatchOptions {
-            compression,
+            compression: compression.into(),
             producer: Some(producer),
             is_transactional: true,
             ..BatchOptions::new(base_offset)

@@ -6,7 +6,7 @@ use alluvium_records::test_util::{
 };
 use alluvium_records::{
     BatchBuilder, BatchFrame, BatchFrames, BatchOptions, BatchProducer, BatchTimestamps,
-    BuildError, NewHeader, NewRecord, RecordBatch,
+    BuildError, DecompressionLimits, NewHeader, NewRecord, RecordBatch,
 };
 use alluvium_types::{
     CompressionType, LeaderEpoch, Offset, ProducerEpoch, ProducerId, Sequence, TimestampType,
@@ -81,7 +81,7 @@ fn every_option_reaches_its_header_field() {
     );
     assert_eq!(batch.delete_horizon_ms(), None);
     let records: Vec<_> = batch
-        .records()
+        .records(&DecompressionLimits::default())
         .unwrap()
         .map(|record| record.unwrap())
         .map(|record| (record.offset().unwrap().get(), record.timestamp_ms()))
@@ -120,7 +120,7 @@ fn log_append_time_replaces_the_max_timestamp_only() {
     );
     assert!(
         batch
-            .records()
+            .records(&DecompressionLimits::default())
             .unwrap()
             .all(|record| record.unwrap().timestamp_ms() == 900)
     );
@@ -138,7 +138,12 @@ fn a_delete_horizon_becomes_the_base_timestamp() {
     let batch = built(builder);
     assert_eq!(batch.delete_horizon_ms(), Some(10_000));
     assert_eq!(batch.max_timestamp_ms(), 400);
-    let record = batch.records().unwrap().next().unwrap().unwrap();
+    let record = batch
+        .records(&DecompressionLimits::default())
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap();
     assert_eq!(record.timestamp_ms(), 400);
 }
 
@@ -274,27 +279,6 @@ fn a_record_is_encoded_as_the_format_page_shows() {
     );
 }
 
-#[test]
-fn a_codec_without_a_compressor_is_refused_when_built() {
-    for codec in [
-        CompressionType::Gzip,
-        CompressionType::Snappy,
-        CompressionType::Lz4,
-        CompressionType::Zstd,
-    ] {
-        let mut builder = BatchBuilder::new(BatchOptions {
-            compression: codec,
-            ..BatchOptions::new(Offset::ZERO)
-        })
-        .unwrap();
-        builder.append(&at(0)).unwrap();
-        assert_eq!(
-            builder.build().unwrap_err(),
-            BuildError::UnsupportedCodec { codec }
-        );
-    }
-}
-
 /// Kafka's guess for a compressed batch: 5% more than its records' uncompressed size.
 #[test]
 fn a_compressed_batch_is_full_by_kafkas_estimate() {
@@ -306,7 +290,7 @@ fn a_compressed_batch_is_full_by_kafkas_estimate() {
     };
     let full_at = |compression, write_limit| {
         let mut builder = BatchBuilder::new(BatchOptions {
-            compression,
+            compression: CompressionType::into(compression),
             write_limit,
             ..BatchOptions::new(Offset::ZERO)
         })

@@ -112,7 +112,7 @@ These are tracked as backlog features:
 
 | Behavior | Backlog |
 |---|---|
-| Record batch v2, CRC32C, compression (gzip, snappy, lz4, zstd) | [REC](backlog/04-rec-records.md) |
+| Record batch v2, CRC32C, compression (gzip, snappy, lz4, zstd). Codec framings are read as Kafka's libraries read them: for lz4, the content checksum isn't verified and bytes after the end mark are ignored; for gzip, so is anything after the last member | [REC](backlog/04-rec-records.md) |
 | Segments, offset and time indexes, log recovery, retention, compaction | [STOR](backlog/07-stor-storage.md) |
 | TLS, SASL, ACLs, delegation tokens | [NET](backlog/09-net-network.md), [SEC](backlog/17-sec-security.md) |
 | ISR, high watermark, leader-epoch truncation, ELR (KIP-966), fetch from follower (KIP-392) | [REPL](backlog/12-repl-replication.md), [CTRL](backlog/11-ctrl-controller.md) |
@@ -133,5 +133,6 @@ Each deviation has an ADR. None changes the protocol behavior that clients obser
 | Connection limits | Unlimited by default | Finite defaults; configurable to Kafka's values | [0006](adr/0006-secure-defaults.md) |
 | Metrics | JMX | Prometheus, with a documented name mapping | [0005](adr/0005-observability-model.md), [0010](adr/0010-alluvium-is-its-own-platform.md) |
 | On-disk layout (beyond record batches) | Kafka's segment and index formats | Alluvium's documented formats; Kafka log directories can't be mounted | [0007](adr/0007-record-batches-stored-in-wire-format.md) |
+| `compression.lz4.level` other than 9, when the broker recompresses | The high-compression compressor | The level is accepted, but the fast compressor is used, so batches are 17 to 21% larger in our measurements | [0023](adr/0023-compression-libraries.md) |
 | Features beyond Kafka | — | Available only when enabled; off by default | [0010](adr/0010-alluvium-is-its-own-platform.md) |
 | A known tagged field whose value doesn't fill its declared size (malformed input only) | Read past or short of the declared size, failing later or not at all | Fails at that field with `TaggedFieldSizeMismatch` or `Truncated` | [0020](adr/0020-known-tagged-fields-read-within-their-declared-size.md) |

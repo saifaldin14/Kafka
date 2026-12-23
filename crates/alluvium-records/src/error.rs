@@ -1,5 +1,6 @@
 //! Record errors and their Kafka response codes, and the errors of building a batch.
 
+use crate::DecompressionError;
 use alluvium_protocol::{DecodeError, ErrorCode};
 use alluvium_types::{CompressionType, IdError, Offset, OffsetError, TimeError};
 
@@ -98,11 +99,40 @@ pub enum RecordError {
     /// A timestamp field was negative but not Kafka's `NO_TIMESTAMP` (-1).
     #[error("invalid record batch timestamp: {0}")]
     Timestamp(#[from] TimeError),
-    /// Records were read as uncompressed from a batch that names a codec.
-    #[error("the batch's records are compressed with {codec}")]
-    CompressedRecords {
-        /// The codec in the batch's attributes.
-        codec: CompressionType,
+    /// The batch's compressed records could not be decompressed.
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.StreamRecordIterator
+    #[error("failed to decompress the records of the batch at base offset {base_offset}")]
+    Decompression {
+        /// The batch's base offset, as written.
+        base_offset: i64,
+        /// The codec's reason.
+        #[source]
+        error: DecompressionError,
+    },
+    /// A record in a compressed batch declares more than
+    /// [`DecompressionLimits::max_record_bytes`](crate::DecompressionLimits::max_record_bytes).
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecord.java@4.4.0 DefaultRecord.readFrom(InputStream)
+    #[error("Invalid record size: {size} exceeds the configured maximum record size of {max}.")]
+    RecordTooLarge {
+        /// The length as written.
+        size: i32,
+        /// The limit.
+        max: u32,
+    },
+    /// A compressed batch's data ended inside a record.
+    #[error(
+        "Invalid record size: expected {size} bytes in record payload, but the record payload reached EOF."
+    )]
+    RecordPayloadEnded {
+        /// The length as written.
+        size: i32,
+    },
+    /// A compressed batch's data ended inside a field that was being passed over.
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecord.java@4.4.0 DefaultRecord.skipBytes
+    #[error("Reached end of input stream before skipping all bytes. Remaining bytes:{remaining}")]
+    SkipPastEnd {
+        /// The field's bytes that were missing.
+        remaining: usize,
     },
     /// The batch ended before a record's length did, so it holds fewer records than it
     /// declares.
@@ -192,19 +222,39 @@ impl RecordError {
             Self::UnknownCompressionCodec { .. } | Self::RecordLengthTooLong(_) => {
                 ErrorCode::UnknownServerError
             }
-            Self::CompressedRecords { .. } => ErrorCode::UnsupportedCompressionType,
+            // Kafka's iterator throws a plain KafkaException for any other failure to
+            // decompress, which Errors.forException has no code for.
+            // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.StreamRecordIterator.readNext
+            // Parity: core/src/main/scala/kafka/server/ReplicaManager.scala@4.4.0 ReplicaManager.appendRecordsToLeader
+            Self::Decompression {
+                error:
+                    DecompressionError::Gzip(_)
+                    | DecompressionError::Snappy(_)
+                    | DecompressionError::Lz4(_)
+                    | DecompressionError::Zstd(_),
+                ..
+            } => ErrorCode::UnknownServerError,
             // Parity: clients/src/main/java/org/apache/kafka/common/requests/ProduceRequest.java@4.4.0 ProduceRequest.validateRecords
             // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.RecordIterator
             // Offsets out of range are grouped with the other invalid header fields. Kafka
             // wraps instead of raising this; its nearest check, the client offset-range rule,
             // throws InvalidRecordException.
             // Parity: storage/src/main/java/org/apache/kafka/storage/internals/log/LogValidator.java@4.4.0 LogValidator.validateBatch
+            // The limit on a batch's decompressed size is Alluvium's own, off by default
+            // (ADR-0024). It refuses the records as Kafka's limit on one record does.
             Self::UnsupportedMagic { .. }
+            | Self::Decompression {
+                error: DecompressionError::BatchTooLarge { .. },
+                ..
+            }
             | Self::BaseOffset(_)
             | Self::OffsetOverflow(_)
             | Self::InvalidRecordCount { .. }
             | Self::Identifier(_)
             | Self::PrematureEnd
+            | Self::RecordTooLarge { .. }
+            | Self::RecordPayloadEnded { .. }
+            | Self::SkipPastEnd { .. }
             | Self::RecordsRemaining
             | Self::NegativeRecordSize { .. }
             | Self::RecordTruncated { .. }
@@ -289,10 +339,21 @@ pub enum BuildError {
         /// The batch's size, header included.
         size: usize,
     },
-    /// A codec this version can't compress with.
-    #[error("compressing with {codec} is not supported")]
-    UnsupportedCodec {
-        /// The codec asked for.
+    /// A compression level the codec doesn't have.
+    // Parity: clients/src/main/java/org/apache/kafka/common/compress/GzipCompression.java@4.4.0 GzipCompression.Builder.level
+    #[error("{codec} doesn't support given compression level: {level}")]
+    InvalidLevel {
+        /// The codec.
         codec: CompressionType,
+        /// The level asked for.
+        level: i32,
+    },
+    /// The codec's library failed. No data causes this.
+    #[error("compressing with {codec} failed: {reason}")]
+    CompressionFailed {
+        /// The codec.
+        codec: CompressionType,
+        /// What failed.
+        reason: &'static str,
     },
 }

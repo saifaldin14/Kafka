@@ -4,6 +4,7 @@
 #[cfg(test)]
 mod wire;
 
+use alluvium_records::DecompressionLimits;
 use peak_alloc::PeakAlloc;
 use wire::{WireBatch, WireRecord};
 
@@ -40,7 +41,10 @@ fn iterating_uncompressed_records_never_allocates() {
     let before = HEAP.current_usage();
     HEAP.reset_peak_usage();
     let mut bytes = 0;
-    for record in batch.records().expect("uncompressed") {
+    for record in batch
+        .records(&DecompressionLimits::default())
+        .expect("uncompressed")
+    {
         let record = record.expect("a record");
         bytes += record.key().map_or(0, bytes::Bytes::len);
         bytes += record.value().map_or(0, bytes::Bytes::len);

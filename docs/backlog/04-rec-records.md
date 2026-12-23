@@ -252,25 +252,29 @@ Done when: output matches Kafka's writeEmptyHeader bytes for a golden case; pars
 P1 · M5 · Task · deps: REC-0045 · ref: clients/src/main/java/org/apache/kafka/common/record/internal/MemoryRecords.java filterTo @4.4.0
 Done when: behaves like MemoryRecords.filterTo for its BatchRetention outcomes (DELETE, RETAIN_EMPTY, keep original bytes when nothing changes); tests ported from MemoryRecordsTest.
 
-## [To Do] REC-F05 gzip codec
+## [In Progress] REC-F05 gzip codec
 P0 · M1 · Feature · deps: REC-F04
 Scope: gzip compress/decompress compatible with Kafka's GZIP framing.
 
-### [To Do] REC-0047 Spike: compression library per codec (flate2 backend, snap, lz4_flex vs an lz4 binding with HC levels, zstd binding vs ruzstd) weighing unsafe/FFI, KIP-390 level coverage, performance and licenses
+### [Done] REC-0047 Spike: compression library per codec (flate2 backend, snap, lz4_flex vs an lz4 binding with HC levels, zstd binding vs ruzstd) weighing unsafe/FFI, KIP-390 level coverage, performance and licenses
 P0 · M1 · Spike · deps: none · labels: security · ref: KIP-390; docs/standards/security.md#dependencies
 Done when: an ADR is accepted naming the crate and features per codec and any level deviation; deny.toml updated.
+PR: https://github.com/saifaldin14/Kafka/pull/86
 
-### [To Do] REC-0048 gzip decompression of RFC 1952 members as written by Java's GZIPOutputStream and librdkafka, verifying the CRC32 and ISIZE trailer
+### [Done] REC-0048 gzip decompression of RFC 1952 members as written by Java's GZIPOutputStream and librdkafka, verifying the CRC32 and ISIZE trailer
 P0 · M1 · Task · deps: REC-0047 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/compress/GzipCompression.java wrapForInput @4.4.0
 Done when: output is produced in chunks (no whole-batch buffer); FEXTRA, FNAME, FCOMMENT and FHCRC headers are handled; a bad trailer is `DecompressionError::Gzip`.
+PR: https://github.com/saifaldin14/Kafka/pull/86
 
-### [To Do] REC-0049 gzip concatenated members and trailing bytes handled like java.util.zip.GZIPInputStream
+### [Done] REC-0049 gzip concatenated members and trailing bytes handled like java.util.zip.GZIPInputStream
 P0 · M1 · Task · deps: REC-0048 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/compress/GzipCompression.java wrapForInput @4.4.0
 Done when: two concatenated members decode fully; trailing non-gzip bytes are ignored; a truncated second member header is ignored as Java does (tests).
+PR: https://github.com/saifaldin14/Kafka/pull/86
 
-### [To Do] REC-0050 gzip compression with a level parameter (−1 → zlib default)
+### [Done] REC-0050 gzip compression with a level parameter (−1 → zlib default)
 P0 · M1 · Task · deps: REC-0047, REC-0041 · ref: clients/src/main/java/org/apache/kafka/common/compress/GzipCompression.java wrapForOutput; clients/src/main/java/org/apache/kafka/common/compress/GzipOutputStream.java @4.4.0
 Done when: round-trip property test; output is a single valid gzip member.
+PR: https://github.com/saifaldin14/Kafka/pull/86
 
 ### [To Do] REC-0051 Interop: decode gzip batches produced by the Java client 4.4.0 and librdkafka
 P0 · M1 · Task · deps: REC-0049, REC-0132, REC-0133 · labels: test
@@ -280,21 +284,25 @@ Done when: every gzip batch in the golden corpus decodes to the expected records
 P0 · M1 · Task · deps: REC-0050, REC-0136 · labels: test
 Done when: the harness verify mode reads Alluvium gzip batches at default and boundary levels with identical records.
 
-## [To Do] REC-F06 snappy codec
+## [In Progress] REC-F06 snappy codec
 P0 · M1 · Feature · deps: REC-F04
 Scope: Snappy with Kafka's xerial-framed format.
 
-### [To Do] REC-0053 Xerial snappy stream decoding: magic `82 53 4E 41 50 50 59 00`, version and compatible-version ints, then (int32 BE length, raw snappy block) chunks
+### [Done] REC-0053 Xerial snappy stream decoding: magic `82 53 4E 41 50 50 59 00`, version and compatible-version ints, then (int32 BE length, raw snappy block) chunks
 P0 · M1 · Task · deps: REC-0047 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/compress/SnappyCompression.java wrapForInput (snappy-java SnappyInputStream) @4.4.0
 Done when: chunk lengths are bounded by remaining bytes; an incompatible version is an error; output in chunks.
+Notes: snappy-java doesn't check the first header's version, only a repeated header's, so neither does this. An incompatible version is an error only there.
+PR: https://github.com/saifaldin14/Kafka/pull/86
 
-### [To Do] REC-0054 Raw (unframed) snappy fallback when the xerial magic is absent, as snappy-java's SnappyInputStream does
+### [Done] REC-0054 Raw (unframed) snappy fallback when the xerial magic is absent, as snappy-java's SnappyInputStream does
 P0 · M1 · Task · deps: REC-0053 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/compress/SnappyCompression.java wrapForInput @4.4.0
 Done when: a raw-block batch decodes; which form librdkafka emits is recorded from the golden corpus.
+PR: https://github.com/saifaldin14/Kafka/pull/86
 
-### [To Do] REC-0055 Xerial snappy encoding with snappy-java defaults (header version 1, compatible version 1, 32 KiB blocks)
+### [Done] REC-0055 Xerial snappy encoding with snappy-java defaults (header version 1, compatible version 1, 32 KiB blocks)
 P0 · M1 · Task · deps: REC-0047, REC-0041 · ref: clients/src/main/java/org/apache/kafka/common/compress/SnappyCompression.java wrapForOutput @4.4.0
 Done when: round-trip property test; header bytes equal snappy-java's.
+PR: https://github.com/saifaldin14/Kafka/pull/86
 
 ### [To Do] REC-0056 Interop: decode snappy batches produced by the Java client 4.4.0 and librdkafka
 P0 · M1 · Task · deps: REC-0054, REC-0132, REC-0133 · labels: test
@@ -304,25 +312,29 @@ Done when: every snappy batch in the golden corpus decodes to the expected recor
 P0 · M1 · Task · deps: REC-0055, REC-0136 · labels: test
 Done when: harness verify mode reads Alluvium snappy batches with identical records.
 
-## [To Do] REC-F07 lz4 codec
+## [In Progress] REC-F07 lz4 codec
 P0 · M1 · Feature · deps: REC-F04
 Scope: LZ4 with Kafka's frame format and its historical checksum quirks.
 
-### [To Do] REC-0058 Kafka LZ4 frame header: magic 0x184D2204, FLG (version 01, reserved bits 0, independent blocks required), BD (block size id 4–7), optional 8-byte content size skipped, HC = (xxhash32(descriptor) >> 8) & 0xFF
+### [Done] REC-0058 Kafka LZ4 frame header: magic 0x184D2204, FLG (version 01, reserved bits 0, independent blocks required), BD (block size id 4–7), optional 8-byte content size skipped, HC = (xxhash32(descriptor) >> 8) & 0xFF
 P0 · M1 · Task · deps: REC-0047 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/compress/Lz4BlockInputStream.java readHeader; clients/src/main/java/org/apache/kafka/common/compress/Lz4BlockOutputStream.java FLG/BD @4.4.0
 Done when: each violation returns `DecompressionError::Lz4` with Kafka's message ("Stream unsupported (invalid magic bytes)", "Stream frame descriptor corrupted", "Dependent block stream is unsupported", "Block size value must be between 4 and 7", reserved-bit errors); the magic-v0 broken-checksum mode is not implemented (ADR-0007) and documented.
+PR: https://github.com/saifaldin14/Kafka/pull/86
 
-### [To Do] REC-0059 LZ4 block decoding: little-endian size with the high-bit uncompressed flag, size ≤ the BD maximum, optional xxhash32 block checksum
+### [Done] REC-0059 LZ4 block decoding: little-endian size with the high-bit uncompressed flag, size ≤ the BD maximum, optional xxhash32 block checksum
 P0 · M1 · Task · deps: REC-0058 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/compress/Lz4BlockInputStream.java readBlock @4.4.0
 Done when: "Block size … exceeded max", "Block checksum mismatch" and premature-end errors tested; uncompressed blocks are slices without copy.
+PR: https://github.com/saifaldin14/Kafka/pull/86
 
-### [To Do] REC-0060 LZ4 end mark: content checksum read but not verified and bytes after the end mark ignored, as in Kafka
+### [Done] REC-0060 LZ4 end mark: content checksum read but not verified and bytes after the end mark ignored, as in Kafka
 P0 · M1 · Task · deps: REC-0059 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/compress/Lz4BlockInputStream.java readBlock @4.4.0
 Done when: tests with a wrong content checksum and trailing garbage both decode; the parity note is in docs/parity.md.
+PR: https://github.com/saifaldin14/Kafka/pull/86
 
-### [To Do] REC-0061 Kafka LZ4 frame encoding: FLG version 1 with independent blocks and no checksums, BD 64 KiB, correct HC, incompressible blocks stored raw, zero end mark
+### [Done] REC-0061 Kafka LZ4 frame encoding: FLG version 1 with independent blocks and no checksums, BD 64 KiB, correct HC, incompressible blocks stored raw, zero end mark
 P0 · M1 · Task · deps: REC-0047, REC-0041 · ref: clients/src/main/java/org/apache/kafka/common/compress/Lz4BlockOutputStream.java @4.4.0
 Done when: header bytes equal Kafka's Lz4BlockOutputStream output; round-trip property test.
+PR: https://github.com/saifaldin14/Kafka/pull/86
 
 ### [To Do] REC-0062 Interop: decode lz4 batches produced by the Java client 4.4.0 and librdkafka
 P0 · M1 · Task · deps: REC-0060, REC-0132, REC-0133 · labels: test
@@ -332,21 +344,24 @@ Done when: every lz4 batch in the golden corpus decodes, including any content-s
 P0 · M1 · Task · deps: REC-0061, REC-0136 · labels: test
 Done when: harness verify mode reads Alluvium lz4 batches with identical records.
 
-## [To Do] REC-F08 zstd codec
+## [In Progress] REC-F08 zstd codec
 P0 · M1 · Feature · deps: REC-F04
 Scope: Zstandard compress/decompress.
 
-### [To Do] REC-0064 zstd streaming decompression with window-log limit 27 (libzstd's default as used by zstd-jni) and chunked output
+### [Done] REC-0064 zstd streaming decompression with window-log limit 27 (libzstd's default as used by zstd-jni) and chunked output
 P0 · M1 · Task · deps: REC-0047 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/compress/ZstdCompression.java wrapForInput/wrapForZstdInput @4.4.0
 Done when: frames needing a larger window are rejected with `DecompressionError::Zstd`; output in 16 KiB chunks.
+PR: https://github.com/saifaldin14/Kafka/pull/86
 
-### [To Do] REC-0065 Concatenated and skippable zstd frames handled like zstd-jni's ZstdInputStream
+### [Done] REC-0065 Concatenated and skippable zstd frames handled like zstd-jni's ZstdInputStream
 P0 · M1 · Task · deps: REC-0064 · labels: decoder · ref: clients/src/main/java/org/apache/kafka/common/compress/ZstdCompression.java wrapForInput @4.4.0
 Done when: two concatenated frames decode fully; skippable frames are skipped; tests.
+PR: https://github.com/saifaldin14/Kafka/pull/86
 
-### [To Do] REC-0066 zstd compression with a level parameter (default 3)
+### [Done] REC-0066 zstd compression with a level parameter (default 3)
 P0 · M1 · Task · deps: REC-0047, REC-0041 · ref: clients/src/main/java/org/apache/kafka/common/compress/ZstdCompression.java wrapForOutput @4.4.0
 Done when: round-trip property test; streaming output without content size like zstd-jni.
+PR: https://github.com/saifaldin14/Kafka/pull/86
 
 ### [To Do] REC-0067 Interop: decode zstd batches produced by the Java client 4.4.0 and librdkafka
 P0 · M1 · Task · deps: REC-0065, REC-0132, REC-0133 · labels: test
@@ -384,41 +399,53 @@ Done when: `producer` keeps the source codec at its default level; a level diffe
 P2 · M2 · Task · deps: REC-0073 · labels: docs
 Done when: the page lists every level key with range and default and links the codec ADR.
 
-## [To Do] REC-F10 Bounded decompression
+## [Done] REC-F10 Bounded decompression
 P0 · M1 · Feature · deps: REC-F05, REC-F06, REC-F07, REC-F08
 Scope: Cap decompressed size by limits and declared sizes; decompression-bomb tests per codec.
 
-### [To Do] REC-0075 Spike: decompressed-size policy — Kafka streams batches and caps each record with `max.decompressed.message.bytes`; decide whether to add an opt-in total-per-batch cap and reconcile docs/standards/security.md rule 5
+### [Done] REC-0075 Spike: decompressed-size policy — Kafka streams batches and caps each record with `max.decompressed.message.bytes`; decide whether to add an opt-in total-per-batch cap and reconcile docs/standards/security.md rule 5
 P0 · M1 · Spike · deps: none · labels: security · ref: clients/src/main/java/org/apache/kafka/common/config/TopicConfig.java MAX_DECOMPRESSED_MESSAGE_BYTES_CONFIG @4.4.0
 Done when: an ADR is accepted; security.md matches it; any new `alluvium.*` key is handed to CFG-F11.
+PR: https://github.com/saifaldin14/Kafka/pull/86
 
-### [To Do] REC-0076 Streaming decompression reader over the four codecs with fixed chunk buffers (gzip 16 KiB, snappy 2 KiB, lz4 2 KiB, zstd 16 KiB) and `DecompressionError { codec, kind, base_offset }`
+### [Done] REC-0076 Streaming decompression reader over the four codecs with fixed chunk buffers (gzip 16 KiB, snappy 2 KiB, lz4 2 KiB, zstd 16 KiB) and `DecompressionError { codec, kind, base_offset }`
 P0 · M1 · Task · deps: REC-0075, REC-0049, REC-0054, REC-0060, REC-0065 · labels: security · ref: clients/src/main/java/org/apache/kafka/common/utils/internals/ChunkedBytesStream.java; GzipCompression.java, SnappyCompression.java, Lz4Compression.java, ZstdCompression.java decompressionOutputSize @4.4.0
 Done when: memory per reader is bounded by its chunk size regardless of output size (counting-allocator test).
+Notes: snappy and lz4 decode straight into a block's buffer, so the 2 KiB copy buffers Kafka puts after them aren't needed. The error is `RecordError::Decompression { base_offset, error }`, and `error` names the codec and reason.
+PR: https://github.com/saifaldin14/Kafka/pull/86
 
-### [To Do] REC-0077 Record iteration over compressed batches: per-record body cap (`max.decompressed.message.bytes`) checked before allocation, premature-end and leftover-record errors
+### [Done] REC-0077 Record iteration over compressed batches: per-record body cap (`max.decompressed.message.bytes`) checked before allocation, premature-end and leftover-record errors
 P0 · M1 · Task · deps: REC-0076, REC-0026 · labels: security, decoder · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecord.java readFrom(InputStream); clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java compressedIterator/StreamRecordIterator @4.4.0
 Done when: messages match Kafka's ("exceeds the configured maximum record size", "Incorrect declared batch size"); the Kafka error code for decompression failures is pinned by a differential test against ReplicaManager's handling.
+Notes: The code is traced from the source: `StreamRecordIterator` throws `KafkaException`, which `Errors.forException` maps to UNKNOWN_SERVER_ERROR. REC-0149 checks the exception class against Kafka itself; a live broker needs TEST-F09 (M2), as for REC-0158.
+PR: https://github.com/saifaldin14/Kafka/pull/86
 
-### [To Do] REC-0078 Skip-key-value iteration over compressed batches with the same caps
+### [Done] REC-0078 Skip-key-value iteration over compressed batches with the same caps
 P0 · M1 · Task · deps: REC-0077, REC-0027 · labels: decoder, perf · ref: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecord.java readPartiallyFrom @4.4.0
 Done when: results equal the full iterator's offsets and timestamps (property).
+PR: https://github.com/saifaldin14/Kafka/pull/86
 
-### [To Do] REC-0079 gzip bomb limits: output bounded by the per-record cap and the chunk budget
+### [Done] REC-0079 gzip bomb limits: output bounded by the per-record cap and the chunk budget
 P0 · M1 · Task · deps: REC-0077 · labels: security, test
 Done when: a 10 KiB gzip of 1 GiB of zeros wrapped as one record is rejected with peak memory under 1 MiB (test).
+Notes: deflate's best ratio is about 1000 to 1, so 1 GiB of zeros is about 1 MiB of gzip, not 10 KiB. The test wraps that as one record and rejects it by either limit, under 1 MiB of heap.
+PR: https://github.com/saifaldin14/Kafka/pull/86
 
-### [To Do] REC-0080 snappy bomb limits: each raw block's declared uncompressed length checked against the remaining budget before allocation
+### [Done] REC-0080 snappy bomb limits: each raw block's declared uncompressed length checked against the remaining budget before allocation
 P0 · M1 · Task · deps: REC-0077 · labels: security, test
 Done when: a block declaring 4 GiB fails before allocating; xerial chunks are limited the same way (tests).
+PR: https://github.com/saifaldin14/Kafka/pull/86
 
-### [To Do] REC-0081 lz4 bomb limits: block output bounded by the BD maximum; a declared content size never drives allocation
+### [Done] REC-0081 lz4 bomb limits: block output bounded by the BD maximum; a declared content size never drives allocation
 P0 · M1 · Task · deps: REC-0077 · labels: security, test
 Done when: a frame declaring a huge content size and BD 4 MiB never allocates more than one block buffer (test).
+PR: https://github.com/saifaldin14/Kafka/pull/86
 
-### [To Do] REC-0082 zstd bomb limits: window-log cap and frame content size checked against the budget before decoding
+### [Done] REC-0082 zstd bomb limits: window-log cap and frame content size checked against the budget before decoding
 P0 · M1 · Task · deps: REC-0077 · labels: security, test
 Done when: a frame declaring 1 TiB content or windowLog 31 fails without large allocation (tests).
+Notes: libzstd refuses windowLog above 27. A declared content size is checked before decoding when `max_batch_bytes` is set; without a limit Kafka accepts any size, and so does this.
+PR: https://github.com/saifaldin14/Kafka/pull/86
 
 ## [To Do] REC-F11 Control batches
 P0 · M1 · Feature · deps: REC-F04
@@ -628,7 +655,7 @@ Done when: property tests round-trip each header; malformed values return typed 
 P2 · M2 · Task · deps: REC-0130, REC-0112 · labels: test
 Done when: the validator and builder leave header bytes untouched (test).
 
-## [To Do] REC-F14 Record testing
+## [In Progress] REC-F14 Record testing
 P0 · M1 · Feature · deps: REC-F04, TEST-F07, TEST-F16
 Scope: Property tests, fuzz targets per codec and for batch parsing, golden batches captured from Kafka clients.
 
@@ -652,29 +679,40 @@ Done when: all golden batches pass; failures name the file and field.
 P0 · M1 · Task · deps: PROTO-F10 · labels: test
 Done when: the mode accepts a directory of batches plus expected records and reports per-batch results.
 
-### [To Do] REC-0137 Fuzz target `record_batch`: framing, header, CRC and uncompressed record iteration
+### [Done] REC-0137 Fuzz target `record_batch`: framing, header, CRC and uncompressed record iteration
 P0 · M1 · Task · deps: REC-0026, REC-0034, TEST-F07 · labels: security, test, decoder
 Done when: runs clean in the CI fuzz budget; allocation bounded by input size.
+Notes: This is the existing `records_batch` target, extended.
+PR: https://github.com/saifaldin14/Kafka/pull/86
 
-### [To Do] REC-0138 Fuzz target `decompress_gzip`: bounded decompression of arbitrary bytes with a compress → decompress oracle
+### [Done] REC-0138 Fuzz target `decompress_gzip`: bounded decompression of arbitrary bytes with a compress → decompress oracle
 P0 · M1 · Task · deps: REC-0079, TEST-F07 · labels: security, test, decoder
 Done when: runs clean in the CI fuzz budget with the decompression caps enforced.
+Notes: Named `records_decompress_gzip`, after fuzz/README.md's `<crate>_<decoder>`.
+PR: https://github.com/saifaldin14/Kafka/pull/86
 
-### [To Do] REC-0139 Fuzz target `decompress_snappy` (xerial and raw) with the same oracle
+### [Done] REC-0139 Fuzz target `decompress_snappy` (xerial and raw) with the same oracle
 P0 · M1 · Task · deps: REC-0080, TEST-F07 · labels: security, test, decoder
 Done when: runs clean in the CI fuzz budget with the decompression caps enforced.
+Notes: Named `records_decompress_snappy`, after fuzz/README.md's `<crate>_<decoder>`.
+PR: https://github.com/saifaldin14/Kafka/pull/86
 
-### [To Do] REC-0140 Fuzz target `decompress_lz4` (Kafka frame) with the same oracle
+### [Done] REC-0140 Fuzz target `decompress_lz4` (Kafka frame) with the same oracle
 P0 · M1 · Task · deps: REC-0081, TEST-F07 · labels: security, test, decoder
 Done when: runs clean in the CI fuzz budget with the decompression caps enforced.
+Notes: Named `records_decompress_lz4`, after fuzz/README.md's `<crate>_<decoder>`.
+PR: https://github.com/saifaldin14/Kafka/pull/86
 
-### [To Do] REC-0141 Fuzz target `decompress_zstd` with the same oracle
+### [Done] REC-0141 Fuzz target `decompress_zstd` with the same oracle
 P0 · M1 · Task · deps: REC-0082, TEST-F07 · labels: security, test, decoder
 Done when: runs clean in the CI fuzz budget with the decompression caps enforced.
+Notes: Named `records_decompress_zstd`, after fuzz/README.md's `<crate>_<decoder>`.
+PR: https://github.com/saifaldin14/Kafka/pull/86
 
-### [To Do] REC-0142 Fuzz target `record_batch_compressed`: compressed batch iteration with the per-record cap for every codec
+### [Done] REC-0142 Fuzz target `record_batch_compressed`: compressed batch iteration with the per-record cap for every codec
 P0 · M1 · Task · deps: REC-0078, TEST-F07 · labels: security, test, decoder
 Done when: runs clean in the CI fuzz budget; every codec is reached (coverage report) and peak memory stays under the per-record cap plus chunk buffers.
+PR: https://github.com/saifaldin14/Kafka/pull/86
 
 ### [To Do] REC-0143 Fuzz target `control_records`: key and value decoders for every control type
 P0 · M1 · Task · deps: REC-0093, TEST-F07 · labels: security, test, decoder

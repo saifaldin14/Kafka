@@ -2,7 +2,6 @@
 
 use std::fmt;
 
-use alluvium_protocol::Reader;
 use alluvium_types::{
     CompressionType, LeaderEpoch, Offset, ProducerEpoch, ProducerId, Sequence, TimestampType,
     WallTime,
@@ -10,8 +9,10 @@ use alluvium_types::{
 use bytes::Bytes;
 
 use crate::checksum::crc32c;
-use crate::record::{BatchBase, Payload, SkippedPayload};
-use crate::{RecordError, RecordIter};
+use crate::record::{BatchBase, SkippedPayload};
+use crate::record_iter::Source;
+use crate::record_stream::RecordStream;
+use crate::{DecompressionLimits, Decompressor, RecordError, RecordIter};
 
 // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch field offsets
 pub(crate) const BASE_OFFSET: usize = 0;
@@ -381,48 +382,59 @@ impl RecordBatch {
         })
     }
 
-    /// Iterates over the records of an uncompressed batch, parsing each as it is reached.
+    /// Iterates over the records, parsing each as it is reached. The records of an
+    /// uncompressed batch are slices of it. A compressed batch is decompressed as it is
+    /// read, within `limits`, and each record is a slice of a buffer of its own.
+    ///
     /// Every byte after the header belongs to the records, so the view must hold one
     /// batch, as a [`BatchFrame`](crate::BatchFrame) does. A batch that declares no
     /// records yields none, whatever its codec and whatever follows the header, as in
     /// Kafka.
     ///
     /// # Errors
-    /// [`RecordError::InvalidRecordCount`] for a negative count,
-    /// [`RecordError::UnknownCompressionCodec`], or [`RecordError::CompressedRecords`].
-    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.iterator
-    pub fn records(&self) -> Result<RecordIter, RecordError> {
-        self.iterate(Payload::read)
+    /// [`RecordError::InvalidRecordCount`] for a negative count, or
+    /// [`RecordError::UnknownCompressionCodec`]. Invalid compressed data is the iterator's
+    /// error.
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.iterator, DefaultRecordBatch.streamingIterator
+    pub fn records(&self, limits: &DecompressionLimits) -> Result<RecordIter, RecordError> {
+        let (source, count) = self.record_source(limits)?;
+        Ok(RecordIter::new(source, count))
     }
 
-    /// Iterates like [`RecordBatch::records`], with the same checks and errors, but over
+    /// Iterates like [`RecordBatch::records`], but over
     /// [`PartialRecord`](crate::PartialRecord)s: for validation, which needs each record's
     /// offset, timestamp and size and not its contents.
+    ///
+    /// For an uncompressed batch the checks and errors are the same. For a compressed one
+    /// a record's length isn't compared with what its fields take: Kafka's validation
+    /// doesn't either, so it accepts such a batch.
     ///
     /// # Errors
     /// As [`RecordBatch::records`].
     // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.skipKeyValueIterator
-    pub fn partial_records(&self) -> Result<RecordIter<SkippedPayload>, RecordError> {
-        self.iterate(SkippedPayload::read)
+    pub fn partial_records(
+        &self,
+        limits: &DecompressionLimits,
+    ) -> Result<RecordIter<SkippedPayload>, RecordError> {
+        let (source, count) = self.record_source(limits)?;
+        Ok(RecordIter::partial(source, count))
     }
 
-    fn iterate<P>(
-        &self,
-        read_payload: fn(&mut Reader) -> Result<P, RecordError>,
-    ) -> Result<RecordIter<P>, RecordError> {
+    fn record_source(&self, limits: &DecompressionLimits) -> Result<(Source, u32), RecordError> {
+        let records = self.0.slice(RECORD_BATCH_OVERHEAD..);
         // Kafka tests the raw count for zero first, then the codec, then a negative count.
-        if self.record_count() != Ok(0) {
-            match self.compression_type()? {
-                CompressionType::None => {}
-                codec => return Err(RecordError::CompressedRecords { codec }),
-            }
+        if self.record_count() == Ok(0) {
+            return Ok((Source::batch(records, self.base()), 0));
         }
-        Ok(RecordIter::new(
-            self.0.slice(RECORD_BATCH_OVERHEAD..),
-            self.record_count()?,
-            self.base(),
-            read_payload,
-        ))
+        let source = match self.compression_type()? {
+            CompressionType::None => Source::batch(records, self.base()),
+            codec => Source::Stream(RecordStream::new(
+                Decompressor::new(codec, records, limits),
+                limits.max_record_bytes,
+                self.base(),
+            )),
+        };
+        Ok((source, self.record_count()?))
     }
 
     /// The header fields each record's own fields are relative to.

@@ -5,7 +5,8 @@
 //! `tests/builder_properties.proptest-regressions`; commit that file with the fix.
 
 use alluvium_records::{
-    BatchBuilder, BatchOptions, BatchProducer, BatchTimestamps, NewHeader, NewRecord, Record,
+    BatchBuilder, BatchOptions, BatchProducer, BatchTimestamps, DecompressionLimits, NewHeader,
+    NewRecord, Record,
 };
 use alluvium_types::strategies::{
     bytes_up_to, leader_epoch, non_negative_i64, producer_epoch, producer_id, sequence,
@@ -129,7 +130,7 @@ proptest! {
         let largest = records.iter().map(|record| record.timestamp_ms).max();
         prop_assert_eq!(Some(batch.max_timestamp_ms()), append_time.or(largest));
 
-        let parsed: Vec<Record> = batch.records().unwrap().collect::<Result<_, _>>().unwrap();
+        let parsed: Vec<Record> = batch.records(&DecompressionLimits::default()).unwrap().collect::<Result<_, _>>().unwrap();
         prop_assert_eq!(parsed.len(), records.len());
         for ((parsed, written), offset) in parsed.iter().zip(&records).zip(offsets) {
             prop_assert_eq!(parsed.offset().unwrap().get(), offset);

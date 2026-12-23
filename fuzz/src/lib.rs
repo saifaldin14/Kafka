@@ -10,6 +10,8 @@
 //! because a decoded `NaN` never equals itself. Some values decode but don't encode, in
 //! Kafka as here, and those encode errors end the check ([`kafka_cannot_write`]).
 
+pub mod records;
+
 use std::fmt::Debug;
 
 use alluvium_protocol::{
@@ -71,8 +73,7 @@ fn kafka_cannot_write(error: &EncodeError) -> bool {
 /// writes the data types a client sends. Requests and responses are read the same way,
 /// so that every golden vector is a seed with its version in front.
 pub fn message<M: Message + Debug>(input: &[u8]) {
-    let Some((version, decoded)) = decode_within_budget(input, decode_version_prefixed::<M>)
-    else {
+    let Some((version, decoded)) = decode_within_budget(input, decode_version_prefixed::<M>) else {
         return;
     };
     let encoded = match encode_version_prefixed(&decoded, version) {
@@ -80,7 +81,10 @@ pub fn message<M: Message + Debug>(input: &[u8]) {
         Err(error) if kafka_cannot_write(&error) => return,
         Err(error) => panic!("a decoded {decoded:?} doesn't encode: {error}"),
     };
-    let size = decoded.encoded_size(version).expect("it just encoded").total;
+    let size = decoded
+        .encoded_size(version)
+        .expect("it just encoded")
+        .total;
     assert_eq!(size.saturating_add(2), encoded.len(), "encoded_size");
     let (_, again) = decode_version_prefixed::<M>(&mut Reader::new(encoded.clone()))
         .expect("what was encoded decodes");

@@ -113,7 +113,7 @@ RecordBatch(magic=2, offsets=[100, 104], count=5, producerId=7, producerEpoch=1,
 
 ## Records
 
-After the header come the records, back to back. In a compressed batch they are compressed together as one stream, and this layout is what the stream decompresses to. Kafka's authority is the class comment of [DefaultRecord](https://github.com/apache/kafka/blob/4.4.0/clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecord.java).
+After the header come the records, back to back. In a compressed batch they are compressed together as one stream, in the codec's [framing](#compressed-records), and this layout is what the stream decompresses to. Kafka's authority is the class comment of [DefaultRecord](https://github.com/apache/kafka/blob/4.4.0/clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecord.java).
 
 | Field | Encoding | Meaning |
 |---|---|---|
@@ -138,6 +138,17 @@ Each header is:
 | header value | bytes | Absent if null. |
 
 A varint is a zigzag-encoded int32 in at most 5 bytes, and a varlong a zigzag-encoded int64 in at most 10. Zigzag maps 0, -1, 1, -2 to 0, 1, 2, 3, so small numbers of either sign stay short. The result is written 7 bits per byte, least significant group first, and bit 7 of each byte says whether another follows. To decode `f4 03`: drop the top bits to get `74 03`, which is 3 × 128 + 116 = 500; zigzag 500 is even, so the value is 500 / 2 = 250.
+
+### Compressed records
+
+| Codec | Framing of the bytes after the header |
+|---|---|
+| gzip | One or more [RFC 1952](https://www.rfc-editor.org/rfc/rfc1952) members. Kafka writes one. |
+| snappy | snappy-java's: the magic `82 53 4e 41 50 50 59 00`, then the version and the lowest compatible version, both int32 1; then for each block of up to 32 KiB of data, its compressed length as an int32 and that much raw snappy. Without the magic, the whole is one raw snappy block. |
+| lz4 | One [LZ4 frame](https://github.com/lz4/lz4/blob/dev/doc/lz4_Frame_format.md) of independent blocks. Kafka writes version 1, no checksums and no content size, and blocks of up to 64 KiB. Unlike the rest of the batch, the frame is little-endian. |
+| zstd | One or more [zstd frames](https://www.rfc-editor.org/rfc/rfc8878), with a window of at most 128 MiB. Kafka writes one, without its content size. |
+
+A compressed batch doesn't say how large its records are. [ADR-0024](../adr/0024-decompressed-size-limits.md) explains how they are bounded.
 
 ### Example record
 
@@ -204,3 +215,7 @@ Framing checks run first, then the v2 boundary or the header view, then the fiel
 | Negative header count | `NegativeHeaderCount` | `INVALID_RECORD` |
 | Header count above the bytes left in the batch | `HeaderCountTooLarge` | `INVALID_RECORD` |
 | Negative header key length | `NegativeHeaderKeySize` | `INVALID_RECORD` |
+| Compressed: the data doesn't decompress | `Decompression` | `UNKNOWN_SERVER_ERROR` |
+| Compressed: record length above the configured maximum | `RecordTooLarge` | `INVALID_RECORD` |
+| Compressed: the data ends inside a record | `RecordPayloadEnded` | `INVALID_RECORD` |
+| Compressed: the data ends inside a field being passed over | `SkipPastEnd` | `INVALID_RECORD` |
