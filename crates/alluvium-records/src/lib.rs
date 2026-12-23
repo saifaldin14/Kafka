@@ -18,5 +18,7 @@ mod record_iter;
 pub use batch::{LOG_OVERHEAD, RECORD_BATCH_OVERHEAD, RecordBatch, increment_sequence};
 pub use error::RecordError;
 pub use framing::{BatchFrame, BatchFrames};
-pub use record::{Record, RecordHeader, RecordHeaderIter, RecordHeaders};
+pub use record::{
+    PartialRecord, Payload, Record, RecordHeader, RecordHeaderIter, RecordHeaders, SkippedPayload,
+};
 pub use record_iter::RecordIter;

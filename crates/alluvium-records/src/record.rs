@@ -38,23 +38,68 @@ pub(crate) struct BatchBase {
 ///
 /// Offsets and sequences that only malformed input can produce are reported when they
 /// are read, not when the record is parsed: Kafka parses such records too.
+///
+/// `P` is what was kept of the key, value and headers: all of it, or for a
+/// [`PartialRecord`] only what validation needs.
 #[derive(Clone, PartialEq, Eq)]
-pub struct Record {
+pub struct Record<P = Payload> {
     size_in_bytes: usize,
     attributes: i8,
     base_offset: i64,
     offset_delta: i32,
     timestamp_ms: i64,
     sequence: i32,
+    payload: P,
+}
+
+/// A record whose key, value and headers were checked and passed over: its position,
+/// timestamp and size, and whether it has a key.
+// Parity: clients/src/main/java/org/apache/kafka/common/record/internal/PartialDefaultRecord.java@4.4.0 PartialDefaultRecord
+pub type PartialRecord = Record<SkippedPayload>;
+
+/// A record's key, value and headers.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Payload {
     key: Option<Bytes>,
     value: Option<Bytes>,
     headers: RecordHeaders,
 }
 
-impl Record {
+/// What is left of a [`Payload`] that was passed over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SkippedPayload {
+    has_key: bool,
+}
+
+impl Payload {
+    pub(crate) fn read(reader: &mut Reader) -> Result<Payload, RecordError> {
+        Ok(Payload {
+            key: read_nullable(reader)?,
+            value: read_nullable(reader)?,
+            headers: RecordHeaders::read(reader)?,
+        })
+    }
+}
+
+impl SkippedPayload {
+    /// Checks what [`Payload::read`] checks, without taking a handle on any of it.
+    pub(crate) fn read(reader: &mut Reader) -> Result<SkippedPayload, RecordError> {
+        let has_key = skip_nullable(reader)?;
+        skip_nullable(reader)?;
+        let count = read_header_count(reader)?;
+        skip_headers(reader, count)?;
+        Ok(SkippedPayload { has_key })
+    }
+}
+
+impl<P> Record<P> {
     /// The record at the front of `reader`, which holds the rest of the batch.
     // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecord.java@4.4.0 DefaultRecord.readFrom
-    pub(crate) fn read(reader: &mut Reader, base: &BatchBase) -> Result<Record, RecordError> {
+    pub(crate) fn read(
+        reader: &mut Reader,
+        base: &BatchBase,
+        payload: fn(&mut Reader) -> Result<P, RecordError>,
+    ) -> Result<Record<P>, RecordError> {
         let size = reader.read_varint().map_err(|error| match error.kind {
             DecodeErrorKind::Truncated { .. } => RecordError::PrematureEnd,
             _ => RecordError::RecordLengthTooLong(error),
@@ -75,9 +120,7 @@ impl Record {
             .read_varlong()
             .map_err(RecordError::RecordStructure)?;
         let offset_delta = reader.read_varint().map_err(RecordError::RecordStructure)?;
-        let key = read_nullable(reader)?;
-        let value = read_nullable(reader)?;
-        let headers = RecordHeaders::read(reader)?;
+        let payload = payload(reader)?;
         let read = start.saturating_sub(reader.remaining());
         if read != expected {
             return Err(RecordError::RecordSizeMismatch { size, read });
@@ -96,9 +139,7 @@ impl Record {
             } else {
                 NO_SEQUENCE
             },
-            key,
-            value,
-            headers,
+            payload,
         })
     }
 
@@ -147,25 +188,34 @@ impl Record {
     pub fn sequence(&self) -> Result<Option<Sequence>, RecordError> {
         Ok(Sequence::from_wire_nullable(self.sequence)?)
     }
+}
 
+impl PartialRecord {
+    /// Whether the record has a key, which compacted topics require.
+    pub fn has_key(&self) -> bool {
+        self.payload.has_key
+    }
+}
+
+impl Record {
     /// The key, or `None` if it is null.
     pub fn key(&self) -> Option<&Bytes> {
-        self.key.as_ref()
+        self.payload.key.as_ref()
     }
 
     /// The value, or `None` if it is null: a tombstone in a compacted topic.
     pub fn value(&self) -> Option<&Bytes> {
-        self.value.as_ref()
+        self.payload.value.as_ref()
     }
 
     /// The headers, in order. Names may repeat.
     pub fn headers(&self) -> &RecordHeaders {
-        &self.headers
+        &self.payload.headers
     }
 }
 
 /// Never the key, value or headers themselves, which may hold personal or secret data.
-impl fmt::Debug for Record {
+impl<P: fmt::Debug> fmt::Debug for Record<P> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Record")
             .field("base_offset", &self.base_offset)
@@ -173,10 +223,18 @@ impl fmt::Debug for Record {
             .field("timestamp_ms", &self.timestamp_ms)
             .field("sequence", &self.sequence)
             .field("attributes", &self.attributes)
+            .field("size_in_bytes", &self.size_in_bytes)
+            .field("payload", &self.payload)
+            .finish()
+    }
+}
+
+impl fmt::Debug for Payload {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Payload")
             .field("key", &self.key.as_deref().map(PayloadSummary))
             .field("value", &self.value.as_deref().map(PayloadSummary))
             .field("headers", &self.headers.len())
-            .field("size_in_bytes", &self.size_in_bytes)
             .finish()
     }
 }
@@ -194,6 +252,42 @@ fn read_nullable(reader: &mut Reader) -> Result<Option<Bytes>, RecordError> {
     }
 }
 
+/// Passes over a varint length and that many bytes, and says whether it wasn't null.
+fn skip_nullable(reader: &mut Reader) -> Result<bool, RecordError> {
+    let length = reader.read_varint().map_err(RecordError::RecordStructure)?;
+    match usize::try_from(length) {
+        Ok(length) => reader
+            .skip(length)
+            .map(|()| true)
+            .map_err(RecordError::RecordStructure),
+        Err(_) => Ok(false),
+    }
+}
+
+/// The header count: at most one header per byte left, so that a false count can't make
+/// a reader loop for long.
+// Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecord.java@4.4.0 DefaultRecord.readFrom
+fn read_header_count(reader: &mut Reader) -> Result<u32, RecordError> {
+    let count = reader.read_varint().map_err(RecordError::RecordStructure)?;
+    let count = u32::try_from(count).map_err(|_| RecordError::NegativeHeaderCount { count })?;
+    if usize::try_from(count).map_or(true, |count| count > reader.remaining()) {
+        return Err(RecordError::HeaderCountTooLarge { count });
+    }
+    Ok(count)
+}
+
+/// Checks and passes over `count` headers.
+// Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecord.java@4.4.0 DefaultRecord.readHeaders
+fn skip_headers(reader: &mut Reader, count: u32) -> Result<(), RecordError> {
+    for _ in 0..count {
+        let size = reader.read_varint().map_err(RecordError::RecordStructure)?;
+        let key = usize::try_from(size).map_err(|_| RecordError::NegativeHeaderKeySize { size })?;
+        reader.skip(key).map_err(RecordError::RecordStructure)?;
+        skip_nullable(reader)?;
+    }
+    Ok(())
+}
+
 /// A record's headers: checked when the record was read, decoded when iterated.
 ///
 /// Equality compares the encoded bytes.
@@ -205,30 +299,15 @@ pub struct RecordHeaders {
 }
 
 impl RecordHeaders {
-    /// The header count and that many headers, checking each length without keeping a
-    /// handle on each key and value.
-    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecord.java@4.4.0 DefaultRecord.readFrom, DefaultRecord.readHeaders
+    /// The headers are checked without taking a handle on each key and value, and kept as
+    /// one slice.
     fn read(reader: &mut Reader) -> Result<RecordHeaders, RecordError> {
-        let count = reader.read_varint().map_err(RecordError::RecordStructure)?;
-        let count = u32::try_from(count).map_err(|_| RecordError::NegativeHeaderCount { count })?;
-        if usize::try_from(count).map_or(true, |count| count > reader.remaining()) {
-            return Err(RecordError::HeaderCountTooLarge { count });
-        }
+        let count = read_header_count(reader)?;
         if count == 0 {
             return Ok(RecordHeaders::default());
         }
         let mut encoded = reader.unread().clone();
-        for _ in 0..count {
-            let size = reader.read_varint().map_err(RecordError::RecordStructure)?;
-            let key =
-                usize::try_from(size).map_err(|_| RecordError::NegativeHeaderKeySize { size })?;
-            reader.skip(key).map_err(RecordError::RecordStructure)?;
-            let value = reader.read_varint().map_err(RecordError::RecordStructure)?;
-            // A negative length is a null value, which has no bytes.
-            reader
-                .skip(usize::try_from(value).unwrap_or(0))
-                .map_err(RecordError::RecordStructure)?;
-        }
+        skip_headers(reader, count)?;
         encoded.truncate(encoded.len().saturating_sub(reader.remaining()));
         Ok(RecordHeaders { count, encoded })
     }

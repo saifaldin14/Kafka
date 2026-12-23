@@ -1,10 +1,10 @@
-//! Keeps `docs/formats/record-batch-v2.md` true: its tables, hex dump and summary line
-//! are read from the page and checked against the decoder.
+//! Keeps `docs/formats/record-batch-v2.md` true: its tables, hex dump, example record
+//! and summary line are read from the page and checked against the decoder.
 
 use std::fmt::Display;
 
 use alluvium_records::{
-    BatchFrame, BatchFrames, LOG_OVERHEAD, RECORD_BATCH_OVERHEAD, RecordBatch, RecordError,
+    BatchFrame, BatchFrames, LOG_OVERHEAD, RECORD_BATCH_OVERHEAD, Record, RecordBatch, RecordError,
 };
 use alluvium_types::TimestampType;
 use bytes::Bytes;
@@ -199,6 +199,41 @@ fn view_error(bytes: Bytes, read: fn(&RecordBatch) -> Option<RecordError>) -> Op
     RecordBatch::view_header(bytes).map_or_else(Some, |batch| read(&batch))
 }
 
+/// The bytes of the page's example record.
+fn example_record() -> Option<Vec<u8>> {
+    table("| Position | Record bytes |")
+        .iter()
+        .map(|row| hex(row.get(1)?))
+        .collect::<Option<Vec<_>>>()
+        .map(|parts| parts.concat())
+}
+
+/// An uncompressed, `CreateTime` batch with the example header's base values and one
+/// record, `record`.
+fn batch_of_record(record: &[u8]) -> Option<RecordBatch> {
+    let mut bytes = example_bytes()?.to_vec();
+    bytes.get_mut(21..23)?.fill(0);
+    bytes.get_mut(57..61)?.copy_from_slice(&1_i32.to_be_bytes());
+    bytes.extend(record);
+    RecordBatch::view_header(Bytes::from(bytes)).ok()
+}
+
+/// The first item of a batch holding the example record with `value` written at `at`,
+/// cut or padded to `length` bytes.
+fn record_item(at: usize, value: &[u8], length: usize) -> Option<Result<Record, RecordError>> {
+    let mut record = example_record()?;
+    record
+        .get_mut(at..at.checked_add(value.len())?)?
+        .copy_from_slice(value);
+    record.resize(length, 0);
+    batch_of_record(&record)?.records().ok()?.next()
+}
+
+/// [`record_item`]'s error at the example's own length.
+fn record_error(at: usize, value: &[u8]) -> Option<RecordError> {
+    record_item(at, value, 33)?.err()
+}
+
 /// Each condition in the page's error table, in its order, with what decoding a matching
 /// corruption returns: `None` if it decodes cleanly.
 fn decoding_errors() -> Option<Vec<(&'static str, Option<RecordError>)>> {
@@ -268,6 +303,37 @@ fn decoding_errors() -> Option<Vec<(&'static str, Option<RecordError>)>> {
                 b.base_timestamp().err()
             }),
         ),
+        (
+            "Batch ends inside or before a record's length",
+            record_item(0, &[], 0)?.err(),
+        ),
+        (
+            "Bytes left after the last declared record",
+            record_item(0, &[], 34)?.err(),
+        ),
+        (
+            "Record length varint longer than 5 bytes",
+            record_error(0, &[0xff; 5]),
+        ),
+        ("Negative record length", record_error(0, &[0x01])),
+        (
+            "Record length above the bytes left in the batch",
+            record_error(0, &[0x42]),
+        ),
+        (
+            "Record fields take more or fewer bytes than its length",
+            record_error(0, &[0x3e]),
+        ),
+        (
+            "Record field runs past the batch, or its varint is too long",
+            record_error(5, &[0x7e]),
+        ),
+        ("Negative header count", record_error(14, &[0x01])),
+        (
+            "Header count above the bytes left in the batch",
+            record_error(14, &[0x7e]),
+        ),
+        ("Negative header key length", record_error(15, &[0x01])),
     ]))
 }
 
@@ -361,6 +427,79 @@ fn derived_values_match_the_decoder() -> Result<(), RecordError> {
             row[0]
         );
     }
+    Ok(())
+}
+
+/// The example record's rows in the order of the two layout tables, one header after the
+/// other, each at the position where the bytes before it end.
+#[test]
+fn example_record_follows_the_record_layout() {
+    let names =
+        |header: &str| -> Vec<String> { table(header).iter().map(|row| row[0].clone()).collect() };
+    let mut expected = names("| Field | Encoding |");
+    assert_eq!(expected.pop().as_deref(), Some("headers"));
+    let header = names("| Header field |");
+    expected.extend(header.iter().cloned());
+    // The second header's value is null, so it has no bytes and no row.
+    expected.extend(header[..3].iter().cloned());
+
+    let rows = table("| Position | Record bytes |");
+    let fields: Vec<_> = rows.iter().map(|row| row[2].clone()).collect();
+    assert_eq!(fields, expected);
+    let mut position = 0;
+    for row in &rows {
+        assert_eq!(row[0], position.to_string(), "{}", row[2]);
+        position += hex(&row[1]).expect("hex bytes").len();
+    }
+    let line = PAGE
+        .lines()
+        .find(|line| line.starts_with("40 00 f4 03"))
+        .expect("the page shows the record's bytes");
+    assert_eq!(hex(line), example_record());
+}
+
+#[test]
+fn example_record_parses_to_its_annotations() -> Result<(), RecordError> {
+    let bytes = example_record().expect("the example record");
+    let batch = batch_of_record(&bytes).expect("the example header");
+    let record = batch.records()?.next().expect("one record")?;
+    let text = |bytes: &Bytes| String::from_utf8_lossy(bytes).into_owned();
+    let length = |bytes: Option<&Bytes>| bytes.map_or("-1".to_owned(), |b| b.len().to_string());
+    let mut read = vec![
+        (record.size_in_bytes() - 1).to_string(),
+        record.attributes().to_string(),
+        (record.timestamp_ms() - batch.base_timestamp_ms()).to_string(),
+        record.offset_delta().to_string(),
+        length(record.key()),
+        text(record.key().expect("a key")),
+        length(record.value()),
+        text(record.value().expect("a value")),
+        record.headers().len().to_string(),
+    ];
+    for header in record.headers() {
+        read.push(length(Some(header.key_bytes())));
+        read.push(header.key().into_owned());
+        read.push(length(header.value()));
+        read.extend(header.value().map(text));
+    }
+    let annotated: Vec<_> = table("| Position | Record bytes |")
+        .iter()
+        .map(|row| row[3].clone())
+        .collect();
+    assert_eq!(read, annotated);
+
+    let derived: Vec<_> = table("| Record value |")
+        .iter()
+        .map(|row| (row[0].clone(), row[2].clone()))
+        .collect();
+    let expected = [
+        ("offset", record.offset()?.to_string()),
+        ("timestamp", record.timestamp_ms().to_string()),
+        ("sequence", nullable(record.sequence()?)),
+        ("size", record.size_in_bytes().to_string()),
+    ]
+    .map(|(name, value)| (name.to_owned(), value));
+    assert_eq!(derived, expected);
     Ok(())
 }
 
