@@ -8,7 +8,7 @@
 #[cfg(test)]
 mod wire;
 
-use alluvium_records::{Record, RecordBatch, RecordError, increment_sequence};
+use alluvium_records::{DecompressionLimits, Record, RecordBatch, RecordError, increment_sequence};
 use alluvium_types::strategies::adversarial::{VarintShape, bad_varint, truncated};
 use alluvium_types::strategies::{boundary_i8, boundary_i32, boundary_i64, bytes_up_to};
 use alluvium_types::{Offset, Sequence};
@@ -96,28 +96,32 @@ fn fields(record: &Record, timestamp_delta: i64) -> WireRecord {
 type Position = Result<(i32, i64, usize, i8, bool), RecordError>;
 
 fn positions(batch: &RecordBatch) -> Result<(Vec<Position>, Vec<Position>), RecordError> {
-    let full = batch.records()?.map(|record| {
-        record.map(|r| {
-            (
-                r.offset_delta(),
-                r.timestamp_ms(),
-                r.size_in_bytes(),
-                r.attributes(),
-                r.key().is_some(),
-            )
-        })
-    });
-    let partial = batch.partial_records()?.map(|record| {
-        record.map(|r| {
-            (
-                r.offset_delta(),
-                r.timestamp_ms(),
-                r.size_in_bytes(),
-                r.attributes(),
-                r.has_key(),
-            )
-        })
-    });
+    let full = batch
+        .records(&DecompressionLimits::default())?
+        .map(|record| {
+            record.map(|r| {
+                (
+                    r.offset_delta(),
+                    r.timestamp_ms(),
+                    r.size_in_bytes(),
+                    r.attributes(),
+                    r.key().is_some(),
+                )
+            })
+        });
+    let partial = batch
+        .partial_records(&DecompressionLimits::default())?
+        .map(|record| {
+            record.map(|r| {
+                (
+                    r.offset_delta(),
+                    r.timestamp_ms(),
+                    r.size_in_bytes(),
+                    r.attributes(),
+                    r.has_key(),
+                )
+            })
+        });
     Ok((full.collect(), partial.collect()))
 }
 
@@ -126,7 +130,7 @@ proptest! {
     fn encoded_records_parse_back(header in header(), records in vec(record(), 0..5)) {
         let header = WireBatch { count: i32::try_from(records.len()).unwrap(), ..header };
         let batch = header.with_body(&encode(&records)).unwrap();
-        let parsed: Vec<Record> = batch.records().unwrap().collect::<Result<_, _>>().unwrap();
+        let parsed: Vec<Record> = batch.records(&DecompressionLimits::default()).unwrap().collect::<Result<_, _>>().unwrap();
         prop_assert_eq!(parsed.len(), records.len());
         for (parsed, written) in parsed.iter().zip(&records) {
             prop_assert_eq!(&fields(parsed, written.timestamp_delta), written);
@@ -193,7 +197,7 @@ proptest! {
     #[test]
     fn odd_length_varints_are_read_as_kafka_reads_them((varint, shape) in bad_varint(5)) {
         let batch = WireBatch { count: 1, ..WireBatch::default() }.with_body(&varint).unwrap();
-        let item = batch.records().unwrap().next().unwrap();
+        let item = batch.records(&DecompressionLimits::default()).unwrap().next().unwrap();
         match shape {
             VarintShape::Overlong => prop_assert!(!matches!(
                 item,

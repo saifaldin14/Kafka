@@ -55,6 +55,18 @@ pub(crate) const LIMITS: &[Limit] = &[
     },
 ];
 
+/// Targets that need a limit of their own, and which. Why is in fuzz/README.md.
+const LIMIT_OVERRIDES: &[(&str, Limit)] = &[
+    ("records_batch_compressed", ZSTD_WINDOW),
+    ("records_decompress_zstd", ZSTD_WINDOW),
+];
+
+/// libzstd allocates a frame's window at once: at most 128 MiB, and a little more.
+const ZSTD_WINDOW: Limit = Limit {
+    flag: "malloc_limit_mb",
+    value: 160,
+};
+
 /// The fuzz workspace, relative to the repository root.
 pub(crate) const FUZZ_DIR: &str = "fuzz";
 
@@ -352,7 +364,7 @@ pub(crate) fn libfuzzer(root: &Path, binary: &Path, target: &str) -> Result<Comm
     create_dir(&root.join(&artifacts))?;
     let mut command = Command::new(Path::new(".").join(binary));
     command
-        .args(limit_args())
+        .args(limit_args(target))
         .arg(format!("-artifact_prefix={}/", artifacts.display()))
         .env("ASAN_OPTIONS", asan_options())
         .current_dir(root)
@@ -360,10 +372,16 @@ pub(crate) fn libfuzzer(root: &Path, binary: &Path, target: &str) -> Result<Comm
     Ok(command)
 }
 
-/// [`LIMITS`] as libFuzzer flags.
-fn limit_args() -> Vec<String> {
+/// [`LIMITS`], with the target's own in their place, as libFuzzer flags.
+fn limit_args(target: &str) -> Vec<String> {
     LIMITS
         .iter()
+        .map(|limit| {
+            LIMIT_OVERRIDES
+                .iter()
+                .find(|(name, own)| *name == target && own.flag == limit.flag)
+                .map_or(limit, |(_, own)| own)
+        })
         .map(|limit| format!("-{}={}", limit.flag, limit.value))
         .collect()
 }
@@ -384,7 +402,7 @@ pub(crate) fn create_dir(path: &Path) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{FUZZ_DIR, GENERATED_DIR, LIMITS, fuzz_dir, targets};
+    use super::{FUZZ_DIR, GENERATED_DIR, LIMIT_OVERRIDES, LIMITS, fuzz_dir, limit_args, targets};
 
     #[test]
     fn every_target_in_the_fuzz_manifests_is_listed_in_order() {
@@ -401,6 +419,20 @@ mod tests {
             fuzz_dir(&root, "protocol_request_header"),
             Ok(GENERATED_DIR)
         );
+    }
+
+    #[test]
+    fn an_override_names_a_target_and_replaces_only_its_limit() {
+        let readme = std::fs::read_to_string(crate::repo_root().join("fuzz/README.md")).unwrap();
+        let known = targets(&crate::repo_root()).unwrap();
+        for (target, own) in LIMIT_OVERRIDES {
+            assert!(known.iter().any(|known| known.name == *target), "{target}");
+            assert!(readme.contains(&format!("`{target}`")), "{target}");
+            let args = limit_args(target);
+            assert_eq!(args.len(), LIMITS.len());
+            assert!(args.contains(&format!("-{}={}", own.flag, own.value)));
+        }
+        assert!(limit_args("types_uuid_parse").contains(&"-malloc_limit_mb=64".to_owned()));
     }
 
     #[test]

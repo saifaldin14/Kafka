@@ -4,7 +4,9 @@
 //! parsed once decode again.
 #![no_main]
 
-use alluvium_records::{BatchFrames, RECORD_BATCH_OVERHEAD, RecordBatch, RecordError};
+use alluvium_records::{
+    BatchFrames, DecompressionLimits, RECORD_BATCH_OVERHEAD, RecordBatch, RecordError,
+};
 use alluvium_types::{
     CompressionType, LeaderEpoch, Offset, ProducerEpoch, ProducerId, Sequence, TimestampType,
     WallTime,
@@ -184,10 +186,16 @@ fuzz_target!(|input: &[u8]| {
         assert!(codec > 4);
         assert_eq!(rewritten.freeze().as_bytes().as_ref(), input);
     }
-    let Ok(mut records) = batch.records() else {
+    // Compressed records have a target of their own.
+    if codec != 0 {
+        return;
+    }
+    let Ok(mut records) = batch.records(&DecompressionLimits::default()) else {
         return;
     };
-    let mut partial = batch.partial_records().unwrap();
+    let mut partial = batch
+        .partial_records(&DecompressionLimits::default())
+        .unwrap();
     let mut count = 0_u32;
     while let Some(record) = records.next() {
         count += 1;

@@ -30,7 +30,7 @@ use crate::batch::{
 use crate::checksum::write_checksum;
 use crate::compression;
 use crate::framing::V2_MAGIC;
-use crate::{BuildError, LOG_OVERHEAD, RECORD_BATCH_OVERHEAD, RecordBatch};
+use crate::{BuildError, Compression, LOG_OVERHEAD, RECORD_BATCH_OVERHEAD, RecordBatch};
 
 /// The header fields of a batch to build. Start from [`BatchOptions::new`] and set the
 /// fields that differ.
@@ -40,8 +40,8 @@ pub struct BatchOptions {
     pub base_offset: Offset,
     /// Who sets the records' timestamps.
     pub timestamps: BatchTimestamps,
-    /// The codec the records are compressed with.
-    pub compression: CompressionType,
+    /// The codec the records are compressed with, and its level.
+    pub compression: Compression,
     /// The idempotent or transactional producer writing the batch.
     pub producer: Option<BatchProducer>,
     /// Whether the batch belongs to a transaction, which needs a producer.
@@ -65,7 +65,7 @@ impl BatchOptions {
         BatchOptions {
             base_offset,
             timestamps: BatchTimestamps::CreateTime,
-            compression: CompressionType::None,
+            compression: CompressionType::None.into(),
             producer: None,
             is_transactional: false,
             is_control_batch: false,
@@ -271,7 +271,7 @@ impl BatchBuilder {
     // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/MemoryRecordsBuilder.java@4.4.0 MemoryRecordsBuilder.estimatedBytesWritten
     fn estimated_size(&self) -> usize {
         let size = self.encoded.len();
-        if self.options.compression == CompressionType::None {
+        if self.options.compression.codec() == CompressionType::None {
             return size;
         }
         let records = size.saturating_sub(RECORD_BATCH_OVERHEAD);
@@ -282,7 +282,7 @@ impl BatchBuilder {
     ///
     /// # Errors
     /// [`BuildError::BatchTooLarge`] if the batch's length doesn't fit its length field,
-    /// or [`BuildError::UnsupportedCodec`].
+    /// or [`BuildError::CompressionFailed`].
     // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/MemoryRecordsBuilder.java@4.4.0 MemoryRecordsBuilder.build, MemoryRecordsBuilder.writeDefaultBatchHeader
     // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecordBatch.java@4.4.0 DefaultRecordBatch.writeHeader, DefaultRecordBatch.computeAttributes
     pub fn build(self) -> Result<Option<RecordBatch>, BuildError> {
@@ -307,7 +307,7 @@ impl BatchBuilder {
             BatchTimestamps::CreateTime => (0, self.max_timestamp_ms),
             BatchTimestamps::LogAppendTime(time) => (TIMESTAMP_TYPE_MASK, time.as_millis()),
         };
-        let attributes = options.compression.id().cast_unsigned()
+        let attributes = options.compression.codec().id().cast_unsigned()
             | timestamp_flag
             | flag(options.is_transactional, TRANSACTIONAL_FLAG_MASK)
             | flag(options.is_control_batch, CONTROL_FLAG_MASK)

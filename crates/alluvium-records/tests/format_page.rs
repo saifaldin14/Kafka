@@ -4,12 +4,19 @@
 use std::fmt::Display;
 
 use alluvium_records::{
-    BatchFrame, BatchFrames, LOG_OVERHEAD, RECORD_BATCH_OVERHEAD, Record, RecordBatch, RecordError,
+    BatchFrame, BatchFrames, DecompressionLimits, LOG_OVERHEAD, RECORD_BATCH_OVERHEAD, Record,
+    RecordBatch, RecordError,
 };
 use alluvium_types::TimestampType;
 use bytes::Bytes;
 
 const PAGE: &str = include_str!("../../../docs/formats/record-batch-v2.md");
+
+/// Kafka's defaults, which bound nothing here.
+const LIMITS: DecompressionLimits = DecompressionLimits {
+    max_record_bytes: u32::MAX,
+    max_batch_bytes: None,
+};
 
 /// Large enough that no framing test trips the size bound by accident.
 const MAX_RECORD_SIZE: u32 = 1 << 20;
@@ -208,6 +215,22 @@ fn example_record() -> Option<Vec<u8>> {
         .map(|parts| parts.concat())
 }
 
+/// An lz4 frame holding `data` in one stored block, by the page's framing.
+fn stored_lz4(data: &[u8]) -> Option<Vec<u8>> {
+    let mut frame = vec![0x04, 0x22, 0x4d, 0x18, 0x60, 0x40, 0x82];
+    frame.extend((u32::try_from(data.len()).ok()? | 0x8000_0000).to_le_bytes());
+    frame.extend(data);
+    frame.extend([0; 4]);
+    Some(frame)
+}
+
+/// [`batch_of_record`] with its codec set to lz4, whatever `data` is.
+fn lz4_batch(data: &[u8]) -> Option<RecordBatch> {
+    let mut bytes = batch_of_record(data)?.as_bytes().to_vec();
+    *bytes.get_mut(22)? = 3;
+    RecordBatch::view_header(Bytes::from(bytes)).ok()
+}
+
 /// An uncompressed, `CreateTime` batch with the example header's base values and one
 /// record, `record`.
 fn batch_of_record(record: &[u8]) -> Option<RecordBatch> {
@@ -226,7 +249,7 @@ fn record_item(at: usize, value: &[u8], length: usize) -> Option<Result<Record, 
         .get_mut(at..at.checked_add(value.len())?)?
         .copy_from_slice(value);
     record.resize(length, 0);
-    batch_of_record(&record)?.records().ok()?.next()
+    batch_of_record(&record)?.records(&LIMITS).ok()?.next()
 }
 
 /// [`record_item`]'s error at the example's own length.
@@ -317,6 +340,7 @@ fn header_errors() -> Option<Vec<(&'static str, Option<RecordError>)>> {
 
 /// The rows about records.
 fn record_errors() -> Option<Vec<(&'static str, Option<RecordError>)>> {
+    let cut = lz4_batch(&stored_lz4(example_record()?.get(..20)?)?)?;
     Some(Vec::from([
         (
             "Batch ends inside or before a record's length",
@@ -349,6 +373,33 @@ fn record_errors() -> Option<Vec<(&'static str, Option<RecordError>)>> {
             record_error(14, &[0x7e]),
         ),
         ("Negative header key length", record_error(15, &[0x01])),
+        (
+            "Compressed: the data doesn't decompress",
+            lz4_batch(&example_record()?)?
+                .records(&LIMITS)
+                .ok()?
+                .next()?
+                .err(),
+        ),
+        (
+            "Compressed: record length above the configured maximum",
+            lz4_batch(&stored_lz4(&example_record()?)?)?
+                .records(&DecompressionLimits {
+                    max_record_bytes: 31,
+                    ..LIMITS
+                })
+                .ok()?
+                .next()?
+                .err(),
+        ),
+        (
+            "Compressed: the data ends inside a record",
+            cut.records(&LIMITS).ok()?.next()?.err(),
+        ),
+        (
+            "Compressed: the data ends inside a field being passed over",
+            cut.partial_records(&LIMITS).ok()?.next()?.err(),
+        ),
     ]))
 }
 
@@ -477,7 +528,7 @@ fn example_record_follows_the_record_layout() {
 fn example_record_parses_to_its_annotations() -> Result<(), RecordError> {
     let bytes = example_record().expect("the example record");
     let batch = batch_of_record(&bytes).expect("the example header");
-    let record = batch.records()?.next().expect("one record")?;
+    let record = batch.records(&LIMITS)?.next().expect("one record")?;
     let text = |bytes: &Bytes| String::from_utf8_lossy(bytes).into_owned();
     let length = |bytes: Option<&Bytes>| bytes.map_or("-1".to_owned(), |b| b.len().to_string());
     let mut read = vec![

@@ -7,8 +7,8 @@ mod wire;
 use std::error::Error as _;
 
 use alluvium_protocol::ErrorCode;
-use alluvium_records::{Record, RecordBatch, RecordError};
-use alluvium_types::{CompressionType, PayloadSummary, Sequence};
+use alluvium_records::{DecompressionLimits, Record, RecordBatch, RecordError};
+use alluvium_types::{PayloadSummary, Sequence};
 use bytes::Bytes;
 
 use wire::{WireBatch, WireRecord, sized, varint};
@@ -24,7 +24,9 @@ fn batch_of(count: i32) -> WireBatch {
 /// The only record of a batch holding `body`.
 #[cfg(test)]
 fn single(batch: &WireBatch, body: &[u8]) -> Result<Record, RecordError> {
-    let mut records = batch.with_body(body)?.records()?;
+    let mut records = batch
+        .with_body(body)?
+        .records(&DecompressionLimits::default())?;
     let record = records.next().expect("one item");
     assert!(records.next().is_none(), "one record, or one error");
     record
@@ -54,7 +56,10 @@ fn fields_are_slices_of_the_batch_buffer() -> Result<(), RecordError> {
     };
     let batch = batch_of(1).with_body(&record.encode())?;
     let range = batch.as_bytes().as_ptr_range();
-    let parsed = batch.records()?.next().expect("a record")?;
+    let parsed = batch
+        .records(&DecompressionLimits::default())?
+        .next()
+        .expect("a record")?;
     let header = parsed.headers().iter().next().expect("a header");
     for (slice, expected) in [
         (parsed.key(), "key"),
@@ -323,7 +328,9 @@ fn a_field_running_into_the_next_record_is_a_size_mismatch() -> Result<(), Recor
         ..WireRecord::default()
     };
     let body = [sized(&overrunning), next.encode()].concat();
-    let mut records = batch_of(2).with_body(&body)?.records()?;
+    let mut records = batch_of(2)
+        .with_body(&body)?
+        .records(&DecompressionLimits::default())?;
     assert!(matches!(
         records.next(),
         Some(Err(RecordError::RecordSizeMismatch { size: 5, read: 10 }))
@@ -344,7 +351,10 @@ fn iteration_checks_the_declared_count() -> Result<(), RecordError> {
     ]
     .concat();
     let read = |count| -> Result<Vec<_>, RecordError> {
-        Ok(batch_of(count).with_body(&body)?.records()?.collect())
+        Ok(batch_of(count)
+            .with_body(&body)?
+            .records(&DecompressionLimits::default())?
+            .collect())
     };
     let offsets: Result<Vec<_>, _> = read(2)?
         .into_iter()
@@ -366,7 +376,10 @@ fn iteration_checks_the_declared_count() -> Result<(), RecordError> {
     assert_eq!(three[2], Err(RecordError::PrematureEnd));
 
     assert_eq!(
-        batch_of(-1).with_body(&body)?.records().unwrap_err(),
+        batch_of(-1)
+            .with_body(&body)?
+            .records(&DecompressionLimits::default())
+            .unwrap_err(),
         RecordError::InvalidRecordCount {
             count: -1,
             magic: 2
@@ -378,26 +391,29 @@ fn iteration_checks_the_declared_count() -> Result<(), RecordError> {
         attributes: 7,
         ..batch_of(0)
     };
-    assert_eq!(empty_unknown_codec.with_body(&body)?.records()?.count(), 0);
+    assert_eq!(
+        empty_unknown_codec
+            .with_body(&body)?
+            .records(&DecompressionLimits::default())?
+            .count(),
+        0
+    );
     Ok(())
 }
 
 #[test]
-fn compressed_records_are_not_read_as_uncompressed() -> Result<(), RecordError> {
-    let read = |attributes| -> Result<RecordError, RecordError> {
-        let batch = WireBatch {
-            attributes,
-            ..batch_of(1)
-        };
-        Ok(batch.with_body(&[0; 8])?.records().unwrap_err())
+fn an_unknown_codec_has_no_records() -> Result<(), RecordError> {
+    let batch = WireBatch {
+        attributes: 5,
+        ..batch_of(1)
     };
     assert_eq!(
-        read(1)?,
-        RecordError::CompressedRecords {
-            codec: CompressionType::Gzip
-        }
+        batch
+            .with_body(&[0; 8])?
+            .records(&DecompressionLimits::default())
+            .unwrap_err(),
+        RecordError::UnknownCompressionCodec { id: 5 }
     );
-    assert_eq!(read(5)?, RecordError::UnknownCompressionCodec { id: 5 });
     Ok(())
 }
 
@@ -410,7 +426,7 @@ fn debug_output_never_shows_keys_values_or_headers() -> Result<(), RecordError> 
         ..WireRecord::default()
     };
     let batch = batch_of(1).with_body(&record.encode())?;
-    let mut records = batch.records()?;
+    let mut records = batch.records(&DecompressionLimits::default())?;
     let before = format!("{records:?}");
     let parsed = records.next().expect("a record")?;
     let headers = parsed.headers();
@@ -441,7 +457,7 @@ fn a_header_view_with_trailing_bytes_reports_them() -> Result<(), RecordError> {
     bytes.push(0);
     let view = RecordBatch::view_header(Bytes::from(bytes))?;
     assert_eq!(
-        view.records()?.next(),
+        view.records(&DecompressionLimits::default())?.next(),
         Some(Err(RecordError::RecordsRemaining))
     );
     Ok(())

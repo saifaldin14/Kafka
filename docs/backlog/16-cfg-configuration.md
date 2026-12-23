@@ -2064,6 +2064,10 @@ Done when: `alluvium.connections.write.stall.timeout.ms` is registered as LONG, 
 P1 · M2 · Task · deps: none · ref: docs/standards/debuggability.md
 Done when: `alluvium.connections.authentication.timeout.ms` is registered as LONG, default 10000, at least 100, dynamically updatable; closes connections that don't finish authentication in time; docs/config.md lists it under Alluvium-specific keys.
 
+### [To Do] CFG-0508 alluvium.max.decompressed.batch.bytes
+P1 · M2 · Task · deps: CFG-0490 · labels: security · ref: ADR-0024
+Done when: `alluvium.max.decompressed.batch.bytes` is registered as LONG, at least 1, unset by default (no limit, as in Kafka), as a broker key and a topic key, dynamically updatable; it fills `DecompressionLimits::max_batch_bytes`; docs/config.md lists it with the advice to set it, and to lower `max.decompressed.message.bytes`, where producers are untrusted.
+
 ## [To Do] CFG-F12 Config documentation generation
 P2 · M2 · Feature · deps: CFG-F01, DOCS-F01
 Scope: Generate docs/config.md from the config definitions; CI drift check.

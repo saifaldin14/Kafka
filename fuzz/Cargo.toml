@@ -19,11 +19,15 @@ members = [".", "generated"]
 [dependencies]
 alluvium-capture = { path = "../crates/alluvium-capture" }
 alluvium-protocol = { path = "../crates/alluvium-protocol" }
-alluvium-records = { path = "../crates/alluvium-records" }
+alluvium-records = { path = "../crates/alluvium-records", features = ["test-util"] }
 alluvium-types = { path = "../crates/alluvium-types" }
 bytes = { version = "1.12.2", default-features = false, features = ["std"] }
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
 libfuzzer-sys = "0.4.13"
+lz4_flex = { version = "0.14.2", default-features = false, features = ["std", "safe-encode", "safe-decode", "checked-decode"] }
 peak_alloc = { version = "0.3.0", default-features = false }
+snap = "1.1.2"
+zstd-safe = { version = "8.3.0", default-features = false, features = ["std"] }
 
 [[bin]]
 name = "capture_input"
@@ -56,6 +60,41 @@ bench = false
 [[bin]]
 name = "records_batch"
 path = "fuzz_targets/records_batch.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "records_batch_compressed"
+path = "fuzz_targets/records_batch_compressed.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "records_decompress_gzip"
+path = "fuzz_targets/records_decompress_gzip.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "records_decompress_lz4"
+path = "fuzz_targets/records_decompress_lz4.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "records_decompress_snappy"
+path = "fuzz_targets/records_decompress_snappy.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "records_decompress_zstd"
+path = "fuzz_targets/records_decompress_zstd.rs"
 test = false
 doc = false
 bench = false

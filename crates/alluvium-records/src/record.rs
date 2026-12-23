@@ -2,7 +2,8 @@
 //!
 //! A record is read once, front to back, and every length is checked before its bytes
 //! are taken. Headers are checked then too, but kept as one slice and decoded only when
-//! iterated, so a record costs no heap allocation.
+//! iterated, so a record costs no heap allocation
+//! beyond what its bytes were read into.
 //!
 //! As in Kafka, a record's fields are read against all the bytes left in the batch, and
 //! only then is the length they took compared with the record's own. So a key that runs
@@ -82,6 +83,10 @@ impl Payload {
 }
 
 impl SkippedPayload {
+    pub(crate) fn new(has_key: bool) -> SkippedPayload {
+        SkippedPayload { has_key }
+    }
+
     /// Checks what [`Payload::read`] checks, without taking a handle on any of it.
     pub(crate) fn read(reader: &mut Reader) -> Result<SkippedPayload, RecordError> {
         let has_key = skip_nullable(reader)?;
@@ -90,6 +95,14 @@ impl SkippedPayload {
         skip_headers(reader, count)?;
         Ok(SkippedPayload { has_key })
     }
+}
+
+/// A record's fields before its key.
+#[derive(Clone, Copy)]
+pub(crate) struct RecordStart {
+    pub(crate) attributes: i8,
+    pub(crate) timestamp_delta: i64,
+    pub(crate) offset_delta: i32,
 }
 
 impl<P> Record<P> {
@@ -104,6 +117,16 @@ impl<P> Record<P> {
             DecodeErrorKind::Truncated { .. } => RecordError::PrematureEnd,
             _ => RecordError::RecordLengthTooLong(error),
         })?;
+        Record::read_body(reader, size, base, payload)
+    }
+
+    /// The rest of a record whose length was `size`.
+    pub(crate) fn read_body(
+        reader: &mut Reader,
+        size: i32,
+        base: &BatchBase,
+        payload: fn(&mut Reader) -> Result<P, RecordError>,
+    ) -> Result<Record<P>, RecordError> {
         // Kafka's uncompressed path has no check of its own for a negative size, and
         // fails later with another InvalidRecordException; its compressed path has this.
         let expected =
@@ -115,32 +138,46 @@ impl<P> Record<P> {
                 remaining: start,
             });
         }
-        let attributes = reader.read_i8().map_err(RecordError::RecordStructure)?;
-        let timestamp_delta = reader
-            .read_varlong()
-            .map_err(RecordError::RecordStructure)?;
-        let offset_delta = reader.read_varint().map_err(RecordError::RecordStructure)?;
+        let start_fields = RecordStart {
+            attributes: reader.read_i8().map_err(RecordError::RecordStructure)?,
+            timestamp_delta: reader
+                .read_varlong()
+                .map_err(RecordError::RecordStructure)?,
+            offset_delta: reader.read_varint().map_err(RecordError::RecordStructure)?,
+        };
         let payload = payload(reader)?;
         let read = start.saturating_sub(reader.remaining());
         if read != expected {
             return Err(RecordError::RecordSizeMismatch { size, read });
         }
-        Ok(Record {
-            size_in_bytes: size_of_varint(size).saturating_add(expected),
-            attributes,
+        Ok(Record::from_parts(size, start_fields, base, payload))
+    }
+
+    /// A record of `size` bytes after its length, with its deltas added to the batch's
+    /// values.
+    pub(crate) fn from_parts(
+        size: i32,
+        start: RecordStart,
+        base: &BatchBase,
+        payload: P,
+    ) -> Record<P> {
+        let body = usize::try_from(size).unwrap_or(0);
+        Record {
+            size_in_bytes: size_of_varint(size).saturating_add(body),
+            attributes: start.attributes,
             base_offset: base.offset,
-            offset_delta,
+            offset_delta: start.offset_delta,
             // Java's `long` addition wraps, so extreme deltas give what Kafka gives.
             timestamp_ms: base
                 .log_append_time_ms
-                .unwrap_or_else(|| base.timestamp_ms.wrapping_add(timestamp_delta)),
+                .unwrap_or_else(|| base.timestamp_ms.wrapping_add(start.timestamp_delta)),
             sequence: if base.sequence >= 0 {
-                increment_sequence(base.sequence, offset_delta)
+                increment_sequence(base.sequence, start.offset_delta)
             } else {
                 NO_SEQUENCE
             },
             payload,
-        })
+        }
     }
 
     /// The record's size in the batch, before compression, its length varint included.

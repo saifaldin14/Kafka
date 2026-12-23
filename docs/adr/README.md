@@ -35,3 +35,5 @@ An ADR records a decision that is hard to reverse, crosses crates, deviates from
 | [0020](0020-known-tagged-fields-read-within-their-declared-size.md) | Known tagged fields are read within their declared size | Accepted |
 | [0021](0021-alluvium-internal-api-keys.md) | Alluvium-internal API keys | Accepted |
 | [0022](0022-records-reuses-protocol-codecs.md) | Same-layer dependencies of the record and protocol codecs | Accepted |
+| [0023](0023-compression-libraries.md) | Compression libraries | Accepted |
+| [0024](0024-decompressed-size-limits.md) | Limits on decompressed size | Accepted |

@@ -56,6 +56,12 @@ allow-wildcard-paths = true
 deny = [
     { crate = "openssl", reason = "TLS is rustls only (ADR-0006)", use-instead = "rustls" },
     { crate = "openssl-sys", reason = "TLS is rustls only (ADR-0006)", use-instead = "rustls" },
+    # The compression libraries are ADR-0023's: one implementation of each codec, and no C
+    # but libzstd.
+    { crate = "libz-sys", reason = "gzip is flate2 on miniz_oxide (ADR-0023)" },
+    { crate = "libz-ng-sys", reason = "gzip is flate2 on miniz_oxide (ADR-0023)" },
+    { crate = "lz4-sys", reason = "lz4 is lz4_flex (ADR-0023)", use-instead = "lz4_flex" },
+    { crate = "snappy_src", reason = "snappy is snap (ADR-0023)", use-instead = "snap" },
     { crate = "native-tls", reason = "TLS is rustls only (ADR-0006)", use-instead = "rustls" },
 ]
 
