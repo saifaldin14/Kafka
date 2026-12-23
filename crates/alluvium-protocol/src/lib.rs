@@ -67,7 +67,7 @@ pub use api_versions::advertised_api_versions;
 pub use error::{DecodeError, DecodeErrorKind, EncodeError, WithinField};
 pub use error_code::{ErrorCode, UnknownErrorCode};
 pub use frame_dump::{FrameDump, FrameError, FrameHeader, dump_request_frame, dump_response_frame};
-pub use framed::Framing;
+pub use framed::{Framing, decode_utf8_as_java};
 pub use header::{
     DecodedRequestHeader, HeaderError, decode_request_header, decode_response_header,
     encode_request, encode_request_header, encode_response, encode_response_header,

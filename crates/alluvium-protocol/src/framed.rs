@@ -9,6 +9,8 @@
 //! arithmetic: any negative length is null, and a compact prefix of `0x80000000` wraps to
 //! `i32::MAX`, which then fails as too long for a string or as truncated otherwise.
 
+use std::borrow::Cow;
+
 use bytes::Bytes;
 
 use crate::error::{DecodeError, DecodeErrorKind, EncodeError};
@@ -81,6 +83,19 @@ fn java_utf8(bytes: &[u8], mut piece: impl FnMut(&str)) {
             return;
         }
     }
+}
+
+/// The text of `bytes` as Java's `new String(bytes, UTF_8)` decodes it, borrowed when it
+/// is valid UTF-8: for strings outside messages, such as record header keys, which no
+/// length limit or allocation budget covers. The result is at most three times as long.
+// Parity: clients/src/main/java/org/apache/kafka/common/utils/Utils.java@4.4.0 Utils.utf8
+pub fn decode_utf8_as_java(bytes: &[u8]) -> Cow<'_, str> {
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        return Cow::Borrowed(text);
+    }
+    let mut text = String::new();
+    java_utf8(bytes, |piece| text.push_str(piece));
+    Cow::Owned(text)
 }
 
 // Parity: generator/src/main/java/org/apache/kafka/message/MessageDataGenerator.java@4.4.0 MessageDataGenerator.generateVariableLengthReader

@@ -74,6 +74,12 @@ impl Reader {
         self.buf.len()
     }
 
+    /// The bytes not yet read. Cloning them shares the input's allocation, for a decoder
+    /// that checks a region first and keeps it as one slice, such as a record's headers.
+    pub fn unread(&self) -> &Bytes {
+        &self.buf
+    }
+
     /// An error of `kind` at `offset`.
     pub(crate) fn error_at(offset: usize, kind: DecodeErrorKind) -> DecodeError {
         DecodeError::new(offset, kind)
@@ -116,6 +122,35 @@ impl Reader {
             ));
         }
         Ok(self.buf.split_to(len))
+    }
+
+    /// The next `len` bytes, sharing the input's allocation, for a format that writes a
+    /// length these methods have no reader for, such as a record's zigzag varints.
+    ///
+    /// # Errors
+    ///
+    /// [`DecodeErrorKind::Truncated`] if fewer than `len` bytes remain.
+    pub fn read_slice(&mut self, len: usize) -> Result<Bytes, DecodeError> {
+        self.take_kept(len)
+    }
+
+    /// Passes over the next `len` bytes without making a handle on them.
+    ///
+    /// # Errors
+    ///
+    /// [`DecodeErrorKind::Truncated`] if fewer than `len` bytes remain.
+    pub fn skip(&mut self, len: usize) -> Result<(), DecodeError> {
+        if len > self.buf.len() {
+            return Err(Self::error_at(
+                self.offset(),
+                DecodeErrorKind::Truncated {
+                    needed: len,
+                    remaining: self.buf.len(),
+                },
+            ));
+        }
+        self.buf.advance(len);
+        Ok(())
     }
 
     /// The next `N` bytes as an array, copied out of the input. Unlike [`Reader::take`],
@@ -289,6 +324,20 @@ mod tests {
         assert_eq!(reader(&[0; 7]).read_f64(), Err(truncated(0, 8, 7)));
         assert_eq!(reader(&[]).read_bool(), Err(truncated(0, 1, 0)));
         assert_eq!(reader(&[0; 15]).read_uuid(), Err(truncated(8, 8, 7)));
+    }
+
+    #[test]
+    fn slices_share_the_input_and_never_pass_its_end() {
+        let bytes = Bytes::from_static(&[1, 2, 3, 4, 5]);
+        let mut input = Reader::new(bytes.clone());
+        assert_eq!(input.skip(1), Ok(()));
+        let slice = input.read_slice(2).unwrap();
+        assert_eq!(slice.as_ptr(), bytes[1..].as_ptr());
+        assert_eq!(slice, [2, 3].as_slice());
+        assert_eq!(input.unread(), &[4, 5].as_slice());
+        assert_eq!(input.skip(3), Err(truncated(3, 3, 2)));
+        assert_eq!(input.read_slice(3), Err(truncated(3, 3, 2)));
+        assert_eq!((input.remaining(), input.retained_bytes()), (2, 5));
     }
 
     #[test]

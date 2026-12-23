@@ -1,5 +1,6 @@
 //! Frame arbitrary input with bounded reads and no lost bytes, then compare v2
-//! layout reads with a sequential cursor independent of the layout table.
+//! layout reads with a sequential cursor independent of the layout table. Then iterate
+//! the records: an error ends the iteration, and headers that parsed once decode again.
 #![no_main]
 
 use alluvium_records::{BatchFrames, RECORD_BATCH_OVERHEAD, RecordBatch, RecordError};
@@ -165,4 +166,24 @@ fuzz_target!(|input: &[u8]| {
         batch.record_count().ok(),
         u32::try_from(cursor.get_i32()).ok()
     );
+    let Ok(mut records) = batch.records() else {
+        return;
+    };
+    let mut count = 0_u32;
+    while let Some(record) = records.next() {
+        count += 1;
+        let Ok(record) = record else {
+            assert!(records.next().is_none());
+            return;
+        };
+        assert_eq!(record.headers().iter().count(), record.headers().len());
+        // Every field is backed by input bytes.
+        let headers = record.headers().iter();
+        let held = headers.fold(0, |held, header| {
+            held + header.key_bytes().len() + header.value().map_or(0, Bytes::len)
+        }) + record.key().map_or(0, Bytes::len)
+            + record.value().map_or(0, Bytes::len);
+        assert!(held < record.size_in_bytes() && record.size_in_bytes() < input.len());
+    }
+    assert_eq!(batch.record_count(), Ok(count));
 });
