@@ -53,11 +53,14 @@ pub struct BatchOptions {
     /// When compaction may remove the batch's tombstones and transaction markers. It
     /// takes the place of the base timestamp.
     pub delete_horizon: Option<WallTime>,
+    /// The batch size [`BatchBuilder::has_room_for`] and [`BatchBuilder::is_full`] compare
+    /// with, in bytes, header included. Appending never enforces it.
+    pub write_limit: usize,
 }
 
 impl BatchOptions {
     /// An uncompressed batch at `base_offset`, with `CreateTime` timestamps and no
-    /// producer or leader epoch.
+    /// producer, leader epoch or write limit.
     pub fn new(base_offset: Offset) -> BatchOptions {
         BatchOptions {
             base_offset,
@@ -68,6 +71,7 @@ impl BatchOptions {
             is_control_batch: false,
             partition_leader_epoch: None,
             delete_horizon: None,
+            write_limit: usize::MAX,
         }
     }
 }
@@ -231,6 +235,49 @@ impl BatchBuilder {
         })
     }
 
+    /// Whether a record appended next, at the offset after the last one's, would keep the
+    /// batch within its write limit. The first record always fits, so a record larger than
+    /// the limit gets a batch of its own.
+    ///
+    /// The batch's size is [`BatchBuilder::estimated_size`], and the record's its size
+    /// before compression.
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/MemoryRecordsBuilder.java@4.4.0 MemoryRecordsBuilder.hasRoomFor
+    pub fn has_room_for(&self, record: &NewRecord<'_>) -> bool {
+        let Some(last_offset) = self.last_offset else {
+            return true;
+        };
+        let offset_delta = last_offset
+            .next()
+            .ok()
+            .and_then(|offset| self.offset_delta(offset).ok());
+        let base_timestamp_ms = self.base_timestamp_ms.unwrap_or(record.timestamp_ms);
+        let timestamp_delta = record.timestamp_ms.wrapping_sub(base_timestamp_ms);
+        // A record too large to encode, or with no offset left for it, never fits.
+        offset_delta
+            .and_then(|offset_delta| record.encoded_size(offset_delta, timestamp_delta).ok())
+            .and_then(|size| self.estimated_size().checked_add(size))
+            .is_some_and(|size| size <= self.options.write_limit)
+    }
+
+    /// Whether the batch has reached its write limit. An empty one never has.
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/MemoryRecordsBuilder.java@4.4.0 MemoryRecordsBuilder.isFull
+    pub fn is_full(&self) -> bool {
+        self.last_offset.is_some() && self.estimated_size() >= self.options.write_limit
+    }
+
+    /// The size of the batch if it were built now: exact without compression. With it, 5%
+    /// more than the uncompressed records, Kafka's conservative guess before it has seen
+    /// how well a producer's records compress.
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/MemoryRecordsBuilder.java@4.4.0 MemoryRecordsBuilder.estimatedBytesWritten
+    fn estimated_size(&self) -> usize {
+        let size = self.encoded.len();
+        if self.options.compression == CompressionType::None {
+            return size;
+        }
+        let records = size.saturating_sub(RECORD_BATCH_OVERHEAD);
+        size.saturating_add(records.div_euclid(20))
+    }
+
     /// The finished batch, or `None` if nothing was appended.
     ///
     /// # Errors
@@ -304,6 +351,13 @@ impl fmt::Debug for BatchBuilder {
 }
 
 impl NewRecord<'_> {
+    /// The bytes the record takes, its length included.
+    // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecord.java@4.4.0 DefaultRecord.sizeInBytes
+    fn encoded_size(&self, offset_delta: i32, timestamp_delta: i64) -> Result<usize, BuildError> {
+        let (body, length) = self.body_size(offset_delta, timestamp_delta)?;
+        Ok(body.saturating_add(size_of_varint(length)))
+    }
+
     /// The size of everything after the length, and that size as the length is written.
     // Parity: clients/src/main/java/org/apache/kafka/common/record/internal/DefaultRecord.java@4.4.0 DefaultRecord.sizeOfBodyInBytes
     fn body_size(

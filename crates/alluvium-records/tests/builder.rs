@@ -1,6 +1,9 @@
 //! `BatchBuilder`: each header field, each rule with its error, and batches that parse
 //! back.
 
+use alluvium_records::test_util::{
+    with_idempotent_records, with_records, with_transactional_records,
+};
 use alluvium_records::{
     BatchBuilder, BatchFrame, BatchFrames, BatchOptions, BatchProducer, BatchTimestamps,
     BuildError, NewHeader, NewRecord, RecordBatch,
@@ -289,5 +292,62 @@ fn a_codec_without_a_compressor_is_refused_when_built() {
             builder.build().unwrap_err(),
             BuildError::UnsupportedCodec { codec }
         );
+    }
+}
+
+/// Kafka's guess for a compressed batch: 5% more than its records' uncompressed size.
+#[test]
+fn a_compressed_batch_is_full_by_kafkas_estimate() {
+    // One record: 9 bytes around a 1991-byte value, 2 of them its length.
+    let value = [0; 1_991];
+    let record = NewRecord {
+        value: Some(&value),
+        ..NewRecord::default()
+    };
+    let full_at = |compression, write_limit| {
+        let mut builder = BatchBuilder::new(BatchOptions {
+            compression,
+            write_limit,
+            ..BatchOptions::new(Offset::ZERO)
+        })
+        .unwrap();
+        builder.append(&record).unwrap();
+        builder.is_full()
+    };
+    let size = with_records(Offset::ZERO, CompressionType::None, &[record])
+        .as_bytes()
+        .len();
+    assert_eq!(size, 61 + 2_000);
+    for (compression, estimate) in [
+        (CompressionType::None, size),
+        (CompressionType::Zstd, 61 + 2_100),
+    ] {
+        assert!(full_at(compression, estimate), "{compression}");
+        assert!(!full_at(compression, estimate + 1), "{compression}");
+    }
+}
+
+#[test]
+fn test_constructors_differ_only_in_producer_and_transaction() {
+    let records = [at(1), at(2)];
+    let none = CompressionType::None;
+    let producer = producer(Some(5));
+    for (batch, sequence, transactional) in [
+        (with_records(offset(7), none, &records), None, false),
+        (
+            with_idempotent_records(offset(7), none, producer, &records),
+            producer.base_sequence,
+            false,
+        ),
+        (
+            with_transactional_records(offset(7), none, producer, &records),
+            producer.base_sequence,
+            true,
+        ),
+    ] {
+        assert_eq!(batch.last_offset(), Ok(offset(8)));
+        assert_eq!(batch.base_sequence(), Ok(sequence));
+        assert_eq!(batch.has_producer_id(), sequence.is_some());
+        assert_eq!(batch.is_transactional(), transactional);
     }
 }
